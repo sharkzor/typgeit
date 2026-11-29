@@ -1,0 +1,14 @@
+{% comment %}Schematisch QWERTY-toetsenbord. Verwacht: keyboard (lijst), id_prefix. Geen foto van een echt toetsenbord.{% endcomment %}
+<figure class="kb-figure">
+  <figcaption class="kb-caption">Schema van een QWERTY-toetsenbord. Wat er op jouw toetsenbord staat kan er een beetje anders uitzien, vooral bij leestekens.</figcaption>
+  <div class="kb-board" role="group" aria-label="Schema van het toetsenbord met de vingers per toets. Nieuwe toetsen zijn gemarkeerd.">
+    {% for key in keyboard %}
+      <span class="kb-key is-{{ key.state }} f-{{ key.finger }}" data-key="{{ key.id }}" style="grid-row: {{ key.row }}; grid-column: {{ key.col }} / span {{ key.width }};">
+        <span aria-hidden="true"><b>{{ key.label }}</b>{% if key.alt %}<i>{{ key.alt }}</i>{% endif %}</span>
+        <span class="sr-only">{{ key.spoken }} ({{ key.state_label }})</span>
+      </span>
+    {% endfor %}
+  </div>
+  <p class="kb-legend" aria-hidden="true"><span class="kb-swatch f-pink"></span>pink <span class="kb-swatch f-ring"></span>ring <span class="kb-swatch f-middle"></span>middel <span class="kb-swatch f-index"></span>wijs <span class="kb-swatch f-thumb"></span>duim · dikke rand = nieuw</p>
+  <p class="kb-note">Linkerhand links, rechterhand rechts. De bultjes op de f en j helpen je vingers de thuisrij te vinden.</p>
+</figure>

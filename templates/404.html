@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Niet gevonden · {% endblock %}
+{% block main %}
+<div class="card max-w-xl">
+  <h1>Hier graast niets</h1>
+  <p>Deze pagina bestaat niet. De geit heeft overal gekeken.</p>
+  <p class="mt-4"><a class="btn" href="{% url 'home' %}">Naar de oefeningen</a></p>
+</div>
+{% endblock %}

@@ -1,0 +1,15 @@
+# Optioneel: laat typgeit meedoen aan een bestaand extern Docker-netwerk waar je Nginx Proxy
+# Manager al op zit. Er worden GEEN services toegevoegd. deploy/setup.sh --proxy-network NAAM
+# zet TYPGEIT_PROXY_NETWORK in deploy/compose.env; deploy/compose.sh laadt dan dit bestand.
+# In NPM verwijs je dan naar: http://typgeit:8000
+services:
+  typgeit:
+    networks:
+      proxy:
+        aliases:
+          - typgeit
+
+networks:
+  proxy:
+    name: ${TYPGEIT_PROXY_NETWORK:?zet TYPGEIT_PROXY_NETWORK in deploy/compose.env}
+    external: true

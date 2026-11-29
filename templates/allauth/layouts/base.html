@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}{% block head_title %}{% endblock %} · {% endblock %}
+{% block main %}
+<div class="auth-card card max-w-xl">
+  {% block content %}{% endblock %}
+</div>
+<p class="notice mt-4 max-w-xl text-sm">Er is geen leeftijdsgrens om een account te maken. Je e-mailadres gebruiken we alleen om in te loggen en om je resultaten te bewaren; lees meer onder <a href="{% url 'privacy' %}">privacy en gegevens</a>. Een bevestigd e-mailadres is geen toestemming van een ouder.</p>
+{% endblock %}

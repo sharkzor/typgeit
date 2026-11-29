@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Mail niet verzonden · {% endblock %}
+{% block main %}
+<div class="card max-w-xl">
+  <h1>De e-mail kon niet worden verstuurd</h1>
+  <p class="alert alert-error">Er is niets gelukt om te versturen, dus er is <strong>geen</strong> bevestigingsmail onderweg.</p>
+  <p>De mailserver is nu niet bereikbaar of niet goed ingesteld. Probeer het later opnieuw. Ben je de beheerder? Controleer de SMTP-instellingen met <code>manage.py typgeit_check --smtp-connect</code>.</p>
+  <p class="mt-4"><a class="btn" href="{% url 'home' %}">Terug naar de beginpagina</a></p>
+</div>
+{% endblock %}

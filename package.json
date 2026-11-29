@@ -1,0 +1,17 @@
+{
+  "name": "typgeit",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build:css": "tailwindcss -i static_src/input.css -o static/css/app.css --minify",
+    "watch:css": "tailwindcss -i static_src/input.css -o static/css/app.css --watch",
+    "test:js": "node --test tests/js/",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@tailwindcss/cli": "4.3.5",
+    "tailwindcss": "4.3.5"
+  }
+}

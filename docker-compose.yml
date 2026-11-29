@@ -1,0 +1,25 @@
+services:
+  typgeit:
+    build: .
+    image: ${TYPGEIT_IMAGE:-typgeit:local}
+    restart: unless-stopped
+    env_file:
+      - path: ${TYPGEIT_ENV_FILE:-deploy/typgeit.env}
+        format: raw
+    ports:
+      # Host-poort (standaard 8063) naar poort 8000 in de container. Standaard alleen op deze
+      # host bereikbaar; setup (deploy/compose.env) kiest een LAN-adres of 0.0.0.0 als nodig.
+      # Gebruik deploy/compose.sh: env_file hieronder vult deze ${...}-waarden NIET in.
+      - "${TYPGEIT_BIND:-127.0.0.1}:${TYPGEIT_PORT:-8063}:8000"
+    volumes:
+      - typgeit-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  typgeit-data:

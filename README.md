@@ -1,0 +1,196 @@
+# typgeit
+
+Een Nederlandstalig typeoefenprototype met geitenthema, gericht op kinderen van 8–10 jaar
+(registratie heeft geen leeftijdsgrens).
+
+> **Dit is een prototype.** Een functioneel complete QWERTY-oefenroute (6 modules, 34 oefenmomenten,
+> 136 korte opdrachten) met herhaaloefeningen en lange teksten, plus zes losse proefoefeningen. De
+> inhoud is niet didactisch gevalideerd en niet getoetst met kinderen; er is geen AVI-indeling,
+> diploma of leerclaim. De onderzoeksbeslissing in `.specify/assessments/typcursus/decision.md` is niet
+> gewijzigd. Gebruik het niet publiek met kinderen zolang privacybeleid en validatie ontbreken. Een
+> bevestigd e-mailadres is **geen** ouderlijke toestemming.
+
+## Wat zit erin
+
+- **Oefenroute (QWERTY)** in 6 inklapbare modules; elk oefenmoment heeft 4 opdrachten
+  (opwarmer, uitleg/herhaling, mix, toepassing). Nieuwe toetsen komen met telkens één klein
+  oefenmoment; elke opwarmer gebruikt alleen toetsen die al geleerd zijn.
+
+  | Module | Inhoud | Momenten | Opdrachten |
+  |---|---|---|---|
+  | 1 Thuis bij de toetsen | f j spatie, d k, s l, e i | 6 | 24 |
+  | 2 Meer thuisrij | a, g h | 4 | 16 |
+  | 3 Bovenrij links/rechts | r u, t y | 5 | 20 |
+  | 4 Bovenrij buiten | o p, w q | 5 | 20 |
+  | 5 Onderrij | v m, b n, c x z | 7 | 28 |
+  | 6 Hoofdletters, leestekens, cijfers | Shift, punt/komma, ? !, 0–9 | 7 | 28 |
+
+  Schematisch toetsenbord met vingerkleuren (optioneel, ook met toetsenbord te bedienen).
+  Toetsen en vingerverdeling zijn voor **QWERTY**; er is geen ondersteuning voor andere indelingen.
+  Gedrukte leestekens kunnen per variant (US, US-international, UK) afwijken; de uitleg noemt dat.
+  Inhoud: `apps/course/content_route.py`, `curriculum.py` (module 1), `keyboard.py`.
+- **Herhalen** (`/herhalen/`): 18 herhaalteksten (3 per module, cumulatieve toetsen) en 6 langere
+  Nederlandse teksten (ruim 300 tekens, grappige onderwerpen). Onbeperkt herhaalbaar; geen kalender,
+  streak, scorepoort of minimumtempo. Herhaalpogingen tellen **niet** mee voor de route. Inhoud:
+  `apps/course/content_repeat.py`. Woordenlijst voor de inhoudscontrole: `lexicon.py`
+  (handmatig gelezen, geen bewijs van semantische kwaliteit).
+- **Voortgang**: "x van 136 geoefend" (en per module) telt unieke routestappen uit bewaarde
+  resultaten van ingelogde, bevestigde gebruikers. Duplicaten, losse proefoefeningen en herhaalteksten
+  vullen de teller niet; de volgende suggestie is de eerste nog niet geoefende stap. Gasten worden niet
+  gevolgd en zien dat niets wordt bewaard. Geoefend betekent niet beheerst. Module 1 blijft "x van 24".
+- De zes oorspronkelijke proefoefeningen blijven apart bereikbaar (zelfde URL's en resultaten).
+- Oefenen zonder account (niets wordt bewaard), met directe toetsfeedback, foutcorrectie
+  (foute toets blijft op dezelfde plek staan), pauze (`Esc`/knop/tabwissel; pauzetijd telt niet mee),
+  opnieuw proberen en een rustig resultaat (nauwkeurigheid, oefentijd, geen diploma).
+- Account met e-mail + wachtwoord (django-allauth), verplichte e-mailverificatie, wachtwoordherstel,
+  eigen voortgang, accountverwijdering inclusief resultaten.
+- Alleen tellers worden opgeslagen (tijd, juiste/foute toetsen); nooit getypte tekst.
+- SQLite, gunicorn + WhiteNoise, niet-root container, setupscript, back-upcommando.
+
+Na een oefening staan **1–5 sterren** centraal; bij vijf sterren krijg je een beker.
+Afmaken levert één ster op. Vanaf 60%, 75%, 85% en 95% nauwkeurigheid (afgerond op
+hele procenten) komt er telkens een bij. Snelheid en pauzes beïnvloeden de sterren
+niet. De cijfers staan achter een uitklapknop; bewaarde resultaten tonen dezelfde
+sterren in Mijn voortgang. De beloning is geen oordeel over typevaardigheid.
+
+De vormgeving gebruikt een eigen vriendelijke geitenillustratie, zachte kleuren,
+ruime kaarten en rustige gelaagdheid, geïnspireerd op
+[Apple HIG](https://developer.apple.com/design/human-interface-guidelines/materials)
+en [Microsoft Fluent](https://fluent2.microsoft.design/design-principles).
+Geen externe lettertypen, beeldbestanden of trackers nodig.
+
+Stack (versies gecontroleerd op 2026-11-28 via PyPI/npm/Docker Hub, vastgepind):
+Python ≥3.12 (container 3.15.2, lokaal getest op 3.15.0), Django 6.1.3, django-allauth 65.23.0,
+gunicorn 27.0.1, whitenoise 6.12.0, Tailwind CSS 4.3.5, Playwright 1.65.1, ruff 0.17.6.
+Draaiende SQLite-runtime: `manage.py typgeit_check` toont de werkelijk gebruikte versie
+(lokaal 3.54.1; in de container hangt dat af van de Python-image).
+
+## Lokaal ontwikkelen
+
+```sh
+uv sync                         # Python-dependencies (.venv)
+npm ci && npm run build:css     # Tailwind-CSS naar static/css/app.css
+export TYPGEIT_DEBUG=1          # ontwikkelmodus: mail gaat naar de console
+uv run manage.py migrate
+uv run manage.py runserver      # alleen ontwikkeling
+```
+
+Bevestigingsmails verschijnen in de terminal van `runserver`. De database staat in `data/`.
+
+## Tests
+
+```sh
+export TYPGEIT_DEBUG=1
+uv run ruff check . && uv run ruff format --check .
+uv run manage.py test                 # Django: accounts, mail, isolatie, validatie, verwijderen
+npm run test:js                       # typlogica (node:test)
+npx playwright install chromium       # eenmalig
+npm run test:e2e                      # browserflows (eigen server, eigen database data/e2e)
+```
+
+## Container en deployen (Ubuntu, achter je eigen reverse proxy)
+
+Vereist: Docker Engine + Compose plugin ≥ 2.30 (het script installeert niets en gebruikt geen sudo).
+Er zit **geen** nginx of Nginx Proxy Manager (NPM) in dit project: je bestaande NPM regelt
+certificaat en publieke poort 443.
+
+```sh
+deploy/setup.sh                 # vraagt URL, poort, bind-adres, afzender en SMTP
+deploy/setup.sh --check         # opnieuw alles controleren zonder te starten
+deploy/setup.sh --check --smtp-connect          # ook SMTP-login testen (geen mail)
+deploy/setup.sh --check --test-mail ADRES       # bewust één testmail sturen
+deploy/setup.sh --reconfigure --url https://typgeit.example.nl --port 8063 --bind 127.0.0.1
+deploy/compose.sh up -d --build # start (gebruik altijd compose.sh, niet kaal docker compose)
+```
+
+Twee bestanden, nooit als shell ingelezen en nooit in git of image:
+
+- `deploy/typgeit.env` (modus 600): geheimen en app-instellingen (secret key, hosts, CSRF-origins,
+  SMTP). Wordt alleen als `env_file` van de container gebruikt.
+- `deploy/compose.env`: niet-geheime waarden `TYPGEIT_BIND`, `TYPGEIT_PORT` (standaard **8063**),
+  `TYPGEIT_PROXY_NETWORK`. Compose vult `ports:` niet vanuit `env_file`; `deploy/compose.sh` geeft dit
+  bestand daarom expliciet mee met `--env-file`. De container luistert intern altijd op 8000.
+- Setup valideert URL (https, volledig domein, zonder pad), poort 1–65535, bind-adres (IPv4) en
+  netwerknaam en weigert ongeldige invoer. Een bestaande geheime sleutel/config blijft staan tenzij je
+  `--reconfigure` of "j" kiest (dan eerst `.bak-<tijd>`; de secret key blijft behouden). Eerdere
+  installaties met poort 8000 krijgen een melding dat de standaard nu 8063 is.
+- Voorbeelden: `deploy/env.example` en `deploy/compose.env.example` (alleen placeholders).
+  `.gitignore`/`.dockerignore` sluiten `typgeit.env*`, `compose.env*`, `*.bak-*`, `*.tmp`, `*.new`,
+  sleutelbestanden en `backups/` uit.
+- **Ziggo-SMTP**: host `smtp.ziggo.nl`, poort `587`, STARTTLS, volledig e-mailadres + e-mailwachtwoord.
+  Zonder geldige SMTP-instellingen mislukt registreren met een foutpagina (503) en wordt geen account
+  aangemaakt. Aflevering is niet getest.
+
+### Nginx Proxy Manager koppelen
+
+NPM (zie [de officiële gids](https://nginxproxymanager.com/guide/)) stuurt standaard `Host` en
+`X-Forwarded-Proto` door; voeg **geen** eigen headers toe. In NPM: *Proxy Host* → Domain Names = je
+domein, Scheme `http`, Forward Hostname/Port zoals hieronder; tab SSL: certificaat + **Force SSL**.
+Zonder `X-Forwarded-Proto: https` volgt een redirectlus; daarom vertrouwt de app die header
+(`SECURE_PROXY_SSL_HEADER`), dus **bereik de app nooit rechtstreeks vanaf het internet**: forward
+op je router alleen 80/443 naar NPM, nooit 8063. `TYPGEIT_USE_X_FORWARDED_HOST` blijft `false`.
+
+| Situatie | `--bind` | NPM Forward Hostname → Port |
+|---|---|---|
+| NPM draait op dezelfde host, niet in Docker | `127.0.0.1` | `127.0.0.1` → `8063` |
+| NPM draait op een andere LAN-host | LAN-IP van deze host | dat LAN-IP → `8063` (firewall: alleen NPM-host) |
+| NPM draait in Docker op dezelfde host | `--proxy-network <naam>` (extern netwerk van NPM) | `typgeit` → `8000` |
+
+**Let op:** wijs een NPM-container nooit naar `127.0.0.1`; dat is de NPM-container zelf. Voor het
+gedeelde netwerk gebruikt `deploy/compose.sh` automatisch `docker-compose.proxy-network.yml` (alleen
+een netwerkkoppeling, geen extra service); het netwerk moet bestaan (`docker network ls`).
+`deploy/setup.sh` print na afloop de passende NPM-instellingen. Het script raakt NPM zelf niet aan.
+
+Configuratiecontrole: `deploy/compose.sh run --rm --no-deps typgeit python manage.py typgeit_check`
+(Django `check --deploy`, migratiestatus, SQLite-versie). Health: `/healthz` (zonder redirect), maar
+alleen met een toegestane `Host`. Update: `git pull && deploy/compose.sh up -d --build`; migraties
+draaien bij start en het volume `typgeit-data` blijft. Gebruik **nooit** `down -v` zonder back-up.
+
+### Back-up en herstel (SQLite)
+
+Kopieer het databasebestand niet terwijl de app draait; gebruik de SQLite-backup-API:
+
+```sh
+deploy/backup.sh        # schrijft ./backups/typgeit-<tijd>.sqlite3 (modus 600); kopieer buiten de host
+```
+
+Herstel (app eerst stoppen; het huidige bestand blijft als `.vorige` bewaard):
+
+```sh
+deploy/compose.sh stop typgeit
+deploy/compose.sh run --rm --no-deps -T --entrypoint sh typgeit -c 'cat > /data/restore.sqlite3' < backups/<bestand>
+deploy/compose.sh run --rm --no-deps --entrypoint sh typgeit -c 'cd /data && mv typgeit.sqlite3 typgeit.sqlite3.vorige; rm -f typgeit.sqlite3-wal typgeit.sqlite3-shm; mv restore.sqlite3 typgeit.sqlite3'
+deploy/compose.sh up -d
+```
+
+Back-ups bevatten e-mailadressen en wachtwoordhashes. Bewaartermijnen en off-host back-upbeleid zijn
+nog niet bepaald. SQLite met één gunicorn-worker past bij kleine aantallen gebruikers; er is geen
+belastingtest gedaan.
+
+## Validatie (2026-11-29, ontwikkelmachine)
+
+- Django 64+ tests, JS 10, Playwright 14 (desktop, mobiel, reduced motion), ruff check/format.
+- Docker (29.8.2) echt gebouwd en gedraaid met eigen project/volume op `127.0.0.1:18063`: migraties,
+  `manage.py check --deploy` (geen problemen), `/healthz` 200, statische bestanden 200, met
+  `Host` + `X-Forwarded-Proto: https` geen redirectlus (zonder die header 301 naar https, onbekende
+  Host 400, verkeerde Origin 403), https-bevestigingslinks, herstart behoudt gebruikers, SQLite-backup
+  (integrity_check ok) hersteld in een los testvolume. Er is geen echte NPM, domein, SMTP of
+  thuisserver gebruikt.
+
+## Checklist vóór publiek gebruik (operator)
+
+Dit project levert technische hostbaarheid, geen juridische of pedagogische vrijgave. Jij beslist en
+documenteert zelf: privacyverklaring en contactadres, bewaartermijnen en verwijderproces,
+toestemming voor kinderen onder de wettelijke leeftijd (e-mailverificatie is dat niet), SMTP-afzender
+en aflevering, off-host back-ups, firewall/poortdoorsturing (alleen NPM op 80/443), en eventuele
+toetsing van de inhoud met kinderen en leerkrachten.
+
+## Bekende beperkingen / open punten
+
+- Niet getoetst met kinderen; teksten zijn handmatig nagelezen maar niet didactisch gevalideerd.
+- Alleen QWERTY. Geen echte NPM-, DNS- of SMTP-test; Ziggo-aflevering onbekend.
+- Geen belastingtest (SQLite, één worker). Geen volledige toegankelijkheidsaudit; basis:
+  toetsenbordbediening, zichtbare focus, tekst naast kleur, `prefers-reduced-motion`.
+
+Specificaties, plannen en taken: `specs/001-typgeit-prototype/`, `specs/002-startmodule-leerlijn/`,
+`specs/003-volledige-cursus-hosting/`.

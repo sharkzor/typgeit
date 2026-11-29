@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Privacy en gegevens · {% endblock %}
+{% block main %}
+<h1>Privacy en gegevens</h1>
+<p class="notice">Typgeit is een <strong>prototype</strong>. Gebruik het alleen in een afgeschermde of testomgeving totdat er een goed privacybeleid is en de oefeningen met kinderen zijn getoetst.</p>
+
+<h2>Wat wordt bewaard?</h2>
+<ul class="list-disc pl-6">
+  <li>Zonder account: niets persoonlijks. Je oefenresultaat verdwijnt als je de pagina sluit.</li>
+  <li>Met account: je e-mailadres, je (versleutelde) wachtwoord en per afgeronde oefening het tijdstip, de oefentijd zonder pauzes, het aantal juiste en verkeerde toetsen.</li>
+  <li>We bewaren <strong>niet</strong> wat je precies typt. Er zijn geen advertenties, geen externe tracking en geen vergelijking met anderen.</li>
+  <li>Voor inloggen gebruikt typgeit functionele cookies (sessie en beveiliging), geen tracking.</li>
+</ul>
+
+<h2>E-mail</h2>
+<p>We sturen een bevestigingsmail (en bij vergeten wachtwoord een herstelmail). Een bevestigd e-mailadres laat zien dat iemand bij de mailbox kan, maar is <strong>geen bewijs dat een ouder of voogd toestemming geeft</strong>.</p>
+
+<h2>Verwijderen</h2>
+<p>Met een account kun je op elk moment je account en alle bewaarde resultaten verwijderen via <a href="{% url 'progress' %}">Mijn voortgang</a>.</p>
+
+<h2>Grenzen van dit prototype</h2>
+<ul class="list-disc pl-6">
+  <li>Beperkt oefenaanbod; geen complete leerlijn en geen vaste leertijd of leerresultaat.</li>
+  <li>Nog niet getoetst met kinderen en nog zonder volledig privacybeleid.</li>
+</ul>
+{% endblock %}

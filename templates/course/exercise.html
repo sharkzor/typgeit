@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{{ exercise.title }} · {% endblock %}
+{% block main %}
+{% if step %}<p class="breadcrumb"><a href="{% url 'home' %}#module-{{ module.number }}">← Oefenroute</a><span>Module {{ module.number }} · moment {{ moment.number }} · opdracht {{ step.position }} van {{ moment_total }}</span></p>
+{% elif practice %}<p class="breadcrumb"><a href="{% url 'practice' %}">← Herhaalplek</a><span>{% if practice.kind == "repeat" %}Module {{ practice.module }}{% else %}Langere tekst{% endif %}</span></p>
+{% else %}<p class="breadcrumb"><a href="{% url 'home' %}">← Alle oefeningen</a><span>Op jouw tempo</span></p>{% endif %}
+<div id="exercise" data-text="{{ exercise.text }}" data-save-url="{% url 'save_result' exercise.slug %}"
+     data-can-save="{{ can_save|yesno:'true,false' }}" data-csrf="{{ csrf_token }}">
+  {{ star_thresholds|json_script:"star-thresholds" }}
+  {% if step or practice %}{{ finger_map|json_script:"finger-map" }}{{ kb_map|json_script:"kb-map" }}{% endif %}
+  <p class="eyebrow">{% if step %}Module {{ module.number }} · moment {{ moment.number }} · {{ moment.title }}{% elif practice %}Herhalen · {% if practice.kind == "repeat" %}module {{ practice.module }}{% else %}langere tekst{% endif %}{% else %}Een klein type-avontuur{% endif %}</p>
+  <h1>{{ exercise.title }}</h1>
+
+  <section id="intro" class="card exercise-intro" aria-labelledby="intro-title">
+    <div class="intro-mascot" aria-hidden="true">{% include "_goat.html" with size=150 %}<span>Ik typ met je mee!</span></div>
+    <div class="intro-copy">
+    <h2 id="intro-title" class="!mt-0">Zo gaan we oefenen</h2>
+    <p class="intro-goal">{{ exercise.goal }}</p>
+    <p>{{ exercise.explanation }}</p>
+    {% if step %}
+      {% if step.style == "drill" %}<p class="drill-note">Dit is een vingeroefening. De reeksen zijn geen woorden, alleen toetsen om je vingers te leren kennen.</p>
+      {% elif step.style == "sentence" %}{% if plain_note %}<p class="drill-note">Dit zijn gewone Nederlandse zinnen, maar nu zonder hoofdletter en punt. Die leer je later.</p>{% endif %}{% endif %}
+    {% endif %}
+    {% if step or practice %}
+      <details class="finger-details kb-details"{% if new_letters or step and step.position == 1 and module.number == 1 and moment.number == 1 %} open{% endif %}>
+        <summary>Toon het toetsenbordschema (mag ook overslaan)</summary>
+        {% include "course/_keyboard.html" %}
+      </details>
+      <details class="finger-details"{% if new_letters or step and step.position == 1 and module.number == 1 and moment.number == 1 %} open{% endif %}>
+        <summary>Welke vinger typt welke toets?</summary>
+        <ul>{% for help in finger_list %}<li>{{ help }}</li>{% endfor %}</ul>
+      </details>
+    {% endif %}
+    {% if practice %}<p class="drill-note">Herhalen is vrijblijvend. Deze tekst telt niet mee voor de oefenroute, er is geen tijdslimiet en je kunt altijd stoppen.{% if practice.kind == "repeat" %} De tekst gebruikt alleen toetsen uit module 1 tot en met {{ practice.module }}.{% endif %}</p>{% endif %}
+    <p class="tip"><span aria-hidden="true">✦</span> {{ exercise.tip }}</p>
+    <p class="instruction-note">Gebruik je toetsenbord. Een verkeerde toets? Probeer gewoon opnieuw. Met <kbd>Esc</kbd> of Pauze neem je even rust.</p>
+    <p class="mt-5"><button id="start" type="button" class="btn">Start de oefening <span aria-hidden="true">→</span></button></p>
+    <noscript><p class="alert alert-error mt-4">Voor deze oefening is JavaScript nodig.</p></noscript>
+    {% if step and not can_save %}<p class="mt-4 text-sm guest-note">Je kunt alle opdrachten van de oefenroute zonder account doen. Zonder account onthoudt de typgeit niet waar je bent gebleven.</p>{% endif %}
+    {% if not can_save %}
+      <p class="mt-4 text-sm">Je oefent zonder account: je resultaat wordt niet bewaard. <a href="{% url 'account_login' %}">Aanmelden</a> of <a href="{% url 'account_signup' %}">account maken</a>.</p>
+    {% endif %}
+    </div>
+  </section>
+
+  <section id="stage" hidden class="card practice-card" aria-label="Oefening">
+    <div class="practice-heading"><span class="eyebrow">Letter voor letter</span><span class="practice-reminder">Rustig aan. Jij kunt dit.</span></div>
+    <p class="sr-only">Te typen tekst: {{ exercise.text }}</p>
+    <div id="line" class="typing-line" tabindex="0" role="group" aria-label="Typ de tekst. Gebruik Escape om te pauzeren." aria-describedby="message"></div>
+    <p id="message" class="message mt-3" data-state="">Typ de gemarkeerde letter.</p>
+    <progress id="progress" value="0" max="1" aria-label="Voortgang in deze oefening">0</progress>
+    <div id="paused-panel" hidden class="notice mt-4">
+      <p><strong>Gepauzeerd.</strong> De tijd loopt niet door. Neem rustig de tijd.</p>
+      <p class="mt-2"><button id="resume" type="button" class="btn">Verder met typen</button></p>
+    </div>
+    {% if step or practice %}
+    <div class="finger-help-wrap">
+      <button id="finger-toggle" type="button" class="btn btn-quiet" aria-pressed="false" aria-controls="finger-help">Vingerhulp</button>
+      <p id="finger-help" class="finger-help" hidden><strong>Nu:</strong> <span id="finger-now"></span></p>
+      <details id="kb-live" class="finger-details kb-details" hidden open>
+        <summary>Toetsenbordschema tijdens het typen</summary>
+        {% include "course/_keyboard.html" %}
+      </details>
+    </div>
+    {% endif %}
+    <div class="mt-4 flex flex-wrap gap-3">
+      <button id="pause" type="button" class="btn btn-quiet">Pauze</button>
+      <button id="restart" type="button" class="btn btn-quiet">Opnieuw beginnen</button>
+    </div>
+  </section>
+
+  <section id="result" hidden class="card result-card" aria-labelledby="res-heading">
+    <div class="result-art" aria-hidden="true">
+      <span class="result-spark">✦</span>
+      {% include "_goat.html" with size=140 %}
+      <div id="res-trophy" hidden>{% include "_trophy.html" with size=100 %}</div>
+      <span class="result-spark">✧</span>
+    </div>
+    <p class="eyebrow">Oefening afgerond</p>
+    <h2 id="res-heading" tabindex="-1">Geit gedaan!</h2>
+    <div id="res-stars" class="result-stars">{% include "_stars.html" with stars=0 %}</div>
+    <p id="res-rating" class="rating-label"></p>
+    <p id="res-message" class="result-message"></p>
+    <p id="res-trophy-message" hidden class="trophy-message">Vijf sterren! Deze beker is voor jou.</p>
+    <p class="reward-note">Je verdient sterren door de juiste toetsen te vinden. Snelheid telt niet mee.</p>
+    {% if step and not next_exercise %}
+      <div class="stop-choice">
+        <p><strong>{% if last_in_module %}Dit was de laatste opdracht van de oefenroute.{% elif module_ends %}Deze module zit erop.{% else %}Dit moment zit erop.{% endif %}</strong> Stoppen voor nu is een prima keuze. Een volgende keer, misschien op een andere dag, mag ook. Er is geen haast en geen reeks die je kunt verliezen.</p>
+        {% if review_practice %}<p>Wil je eerst nog even herhalen? In de <a href="{% url 'practice' %}#module-{{ module.number }}">Herhaalplek</a> staan teksten met de letters tot en met module {{ module.number }}.</p>{% endif %}
+        {% if last_in_module %}<p>Elke opdracht afronden betekent dat je hebt geoefend. Het betekent niet dat je al blind kunt typen; daar is veel meer oefening voor nodig.</p>{% endif %}
+      </div>
+    {% endif %}
+    <div class="result-actions">
+      {% if step and not next_exercise %}<a class="btn" href="{% url 'home' %}#module-{{ module.number }}">Klaar voor nu</a>
+        {% if next_moment_step %}<a class="btn btn-quiet" href="{% url 'exercise' next_moment_step.slug %}">Toch verder met {% if next_moment_step.module != module.number %}module {{ next_moment_step.module }}, {% endif %}moment {{ next_moment_step.moment }} <span aria-hidden="true">→</span><span class="sr-only">: {{ next_moment_step.title }}</span></a>{% endif %}
+      {% endif %}
+      {% if next_exercise %}<a class="btn" href="{% url 'exercise' next_exercise.slug %}">{% if step %}Volgende opdracht{% elif practice %}Andere herhaaltekst{% else %}Volgend avontuur{% endif %} <span aria-hidden="true">→</span><span class="sr-only">: {{ next_exercise.title }}</span></a>{% endif %}
+      <button id="again" type="button" class="btn{% if next_exercise or step %} btn-quiet{% endif %}">Nog een keer</button>
+      {% if practice and suggestion %}<a class="text-link" href="{% url 'exercise' suggestion.slug %}">Verder met de route</a>{% endif %}
+      <a class="text-link" href="{% if practice %}{% url 'practice' %}{% elif step %}{% url 'home' %}#module-{{ module.number }}{% else %}{% url 'home' %}{% endif %}">{% if practice %}Herhaalplek{% elif step %}Oefenroute{% else %}Alle oefeningen{% endif %}</a>
+    </div>
+    <p id="save-status" role="status" data-state="" class="save-status"></p>
+    <p><button id="save-retry" type="button" class="btn btn-quiet mt-2" hidden>Opnieuw opslaan</button></p>
+    <details class="result-details">
+      <summary>Voor de nieuwsgierige geit: bekijk de cijfers</summary>
+      <dl class="detail-stats">
+        <div><dt>Nauwkeurigheid</dt><dd id="res-accuracy"></dd></div>
+        <div><dt>Oefentijd (zonder pauze)</dt><dd id="res-time"></dd></div>
+        <div><dt>Verkeerde toetsen</dt><dd id="res-errors"></dd></div>
+      </dl>
+      <p>Een ster voor het afmaken. Vanaf {% for threshold in star_thresholds %}{{ threshold }}%{% if not forloop.last %}, {% endif %}{% endfor %} juiste aanslagen komt er telkens een ster bij. Dit is een beloning voor deze oefening, geen diploma.</p>
+    </details>
+  </section>
+
+  <p id="announcer" class="sr-only" role="status" aria-live="polite"></p>
+</div>
+{% endblock %}
+{% block scripts %}<script type="module" src="{% static 'js/exercise.js' %}"></script>{% endblock %}

@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Mijn voortgang · {% endblock %}
+{% block main %}
+<div class="section-heading progress-heading">
+  <div><p class="eyebrow">Kijk eens wat jij al kunt</p><h1>Mijn voortgang</h1><p>Jouw sterren, jouw avonturen. Alleen jij kunt ze zien.</p></div>
+  <a class="btn btn-quiet" href="{% url 'home' %}">Verder oefenen <span aria-hidden="true">→</span></a>
+</div>
+{% if state %}
+  <section class="card module-status" aria-labelledby="module-progress-title">
+    <h2 id="module-progress-title">Oefenroute</h2>
+    {% if state.all_done %}
+      <p><strong>Oefenroute geoefend!</strong> Alle {{ state.total }} opdrachten zijn bewaard. Dat is geoefend, niet beheerst. Herhalen mag altijd.</p>
+    {% else %}
+      <p><strong>{{ state.count }} van {{ state.total }} opdrachten geoefend.</strong> {% if state.count %}Volgende stap: <a href="{% url 'exercise' state.next.slug %}">{{ state.next.title }}</a>.{% endif %}</p>
+      {% if state.warmup %}<p>Eerst even opwarmen? <a href="{% url 'exercise' state.warmup.slug %}">{{ state.warmup.title }}</a>.</p>{% endif %}
+    {% endif %}
+    <ul class="module-count-list">
+      {% for module in modules %}<li>Module {{ module.number }} · {{ module.title }}: {% for number, info in state.modules.items %}{% if number == module.number %}{{ info.count }} van {{ info.total }}{% endif %}{% endfor %}</li>{% endfor %}
+    </ul>
+    <p><a href="{% url 'home' %}#oefenroute">Naar de oefenroute</a> · <a href="{% url 'practice' %}">Herhaalplek</a></p>
+  </section>
+{% endif %}
+{% if attempts %}
+  <p class="progress-count">{{ total }} {% if total == 1 %}avontuur{% else %}avonturen{% endif %} bewaard{% if total > attempts|length %} · Dit zijn je laatste {{ attempts|length }}{% endif %}. Elke keer oefenen telt.</p>
+  <ol class="achievement-list" aria-label="Mijn recente oefeningen">
+    {% for a in attempts %}
+      <li class="achievement-card">
+        <div class="achievement-icon" aria-hidden="true">{% if a.stars == 5 %}{% include "_trophy.html" with size=56 %}{% else %}✦{% endif %}</div>
+        <div class="achievement-info"><h2><a href="{% url 'exercise' a.exercise_slug %}">{{ a.title }}</a></h2><p>{{ a.created_at|date:"j F Y · H:i" }}{% if a.stars == 5 %} · Beker verdiend!{% endif %}</p></div>
+        {% include "_stars.html" with stars=a.stars %}
+        <a class="lesson-open" href="{% url 'exercise' a.exercise_slug %}" aria-label="Opnieuw oefenen: {{ a.title }}"><span aria-hidden="true">→</span></a>
+      </li>
+    {% endfor %}
+  </ol>
+{% else %}
+  <section class="card empty-progress">
+    <div aria-hidden="true">{% include "_goat.html" with size=160 %}</div>
+    <h2>Jouw avontuur begint hier.</h2><p>Doe een oefening en geef je eerste sterren een plekje.</p>
+    <a class="btn" href="{% url 'home' %}">Kies een oefening <span aria-hidden="true">→</span></a>
+  </section>
+{% endif %}
+<p class="account-settings"><a href="{% url 'delete_account' %}">Account en resultaten verwijderen</a></p>
+{% endblock %}

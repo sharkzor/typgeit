@@ -1,0 +1,7 @@
+<span class="stars" role="img" aria-label="{{ stars }} van 5 sterren">
+  {% for position in "12345" %}
+    <svg data-star class="star{% if forloop.counter <= stars %} is-earned{% endif %}" viewBox="0 0 40 40" aria-hidden="true">
+      <path d="m20 3 5.2 10.5 11.6 1.7-8.4 8.2 2 11.6L20 29.5 9.6 35l2-11.6-8.4-8.2 11.6-1.7Z" stroke-linejoin="round" stroke-width="2"/>
+    </svg>
+  {% endfor %}
+</span>

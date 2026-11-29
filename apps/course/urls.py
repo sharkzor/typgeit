@@ -1,0 +1,14 @@
+from django.urls import path
+
+from . import views
+
+urlpatterns = [
+    path("", views.home, name="home"),
+    path("oefening/<slug:slug>/", views.exercise_detail, name="exercise"),
+    path("oefening/<slug:slug>/resultaat/", views.save_result, name="save_result"),
+    path("herhalen/", views.practice_hub, name="practice"),
+    path("voortgang/", views.progress, name="progress"),
+    path("privacy/", views.privacy, name="privacy"),
+    path("account/verwijderen/", views.delete_account, name="delete_account"),
+    path("healthz", views.healthz, name="healthz"),
+]

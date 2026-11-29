@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Account verwijderen · {% endblock %}
+{% block main %}
+<div class="field card max-w-xl">
+  <h1>Account verwijderen</h1>
+  <p>Dit verwijdert je account <strong>{{ user.email }}</strong> en al je bewaarde oefenresultaten. Dit kan niet ongedaan worden gemaakt.</p>
+  <form method="post" class="mt-4">
+    {% csrf_token %}
+    <p>
+      <label for="password">Typ je wachtwoord ter bevestiging</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+    </p>
+    <button type="submit" class="btn btn-danger">Ja, verwijder alles</button>
+    <a class="btn btn-quiet" href="{% url 'progress' %}">Nee, terug</a>
+  </form>
+</div>
+{% endblock %}

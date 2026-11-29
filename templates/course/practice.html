@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Herhaalplek · {% endblock %}
+{% block main %}
+<p class="breadcrumb"><a href="{% url 'home' %}#oefenroute">← Oefenroute</a><span>Op jouw tempo</span></p>
+<section class="lesson-section practice-hub" aria-labelledby="practice-title">
+  <div class="section-heading">
+    <div><p class="eyebrow">Herhalen mag altijd</p><h1 id="practice-title">Herhaalplek</h1>
+      <p class="section-intro">Teksten om vaker te typen, voor of na de route. Kies zelf wat je wilt herhalen. Er is geen volgorde, geen tijdslimiet en geen minimum. Deze teksten tellen niet mee voor de voortgang van de oefenroute; je ziet alleen hoe vaak je ze hebt gedaan. Af en toe iets uit een eerdere module herhalen kan helpen, maar je hoeft niets.</p></div>
+  </div>
+  {% if not user.is_authenticated %}<p class="module-status card guest-note">Je kunt alles zonder account doen. Zonder account onthoudt de typgeit niet wat je herhaalde.</p>{% endif %}
+  {% if state and state.next %}<p class="module-status card">Weer klaar voor iets nieuws? <a href="{% url 'exercise' state.next.slug %}">Ga verder met de route: {{ state.next.title }}</a>.</p>{% endif %}
+  <div class="module-list">
+  {% for group in groups %}
+    <details class="module-panel" id="module-{{ group.module.number }}"{% if forloop.first %} open{% endif %}>
+      <summary>
+        <span class="module-badge" aria-hidden="true">{{ group.module.number }}</span>
+        <span class="module-heading"><strong>Module {{ group.module.number }} · {{ group.module.title }}</strong><small>Toetsen tot en met module {{ group.module.number }}</small></span>
+        <span class="module-count">3 teksten</span>
+      </summary>
+      <ol class="step-list practice-list">
+        {% for item in group.items %}
+          <li><a href="{% url 'exercise' item.practice.slug %}"><span class="step-title">{{ item.practice.title }}</span>{% if item.count %}<span class="step-state practiced">{{ item.count }}× geoefend</span>{% endif %}</a></li>
+        {% endfor %}
+      </ol>
+    </details>
+  {% endfor %}
+    <details class="module-panel" id="lange-teksten">
+      <summary>
+        <span class="module-badge" aria-hidden="true">✦</span>
+        <span class="module-heading"><strong>Langere teksten</strong><small>Met alle toetsen van de route, over grappige onderwerpen</small></span>
+        <span class="module-count">{{ finals|length }} teksten</span>
+      </summary>
+      <p class="section-intro">Deze teksten zijn langer (ongeveer 300 tekens). Pauzeer zo vaak als je wilt. Ze gebruiken hoofdletters, leestekens en cijfers; doe ze gerust pas als je de route kent.</p>
+      <ol class="step-list practice-list">
+        {% for item in finals %}
+          <li><a href="{% url 'exercise' item.practice.slug %}"><span class="step-title">{{ item.practice.title }}</span><span class="step-state">{{ item.length }} tekens{% if item.count %} · {{ item.count }}× geoefend{% endif %}</span></a></li>
+        {% endfor %}
+      </ol>
+    </details>
+  </div>
+</section>
+{% endblock %}

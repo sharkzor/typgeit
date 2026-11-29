@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Oefenen · {% endblock %}
+{% block main %}
+<section class="welcome" aria-labelledby="welcome-title">
+  <div class="welcome-copy">
+    <p class="eyebrow"><span class="status-dot" aria-hidden="true"></span> Jouw kleine type-avontuur</p>
+    <h1 id="welcome-title">Grote sprongen.<br><span>Met kleine vingers.</span></h1>
+    <p class="welcome-text">Hoi, ik ben de typgeit! Zullen we samen oefenen?<br>Op jouw tempo, met ruimte voor een foutje.</p>
+    <div class="welcome-actions">
+      <a class="btn" href="{% url 'exercise' start_step.slug %}">{% if has_started %}Ga verder met de oefenroute{% else %}Start de oefenroute{% endif %} <span aria-hidden="true">→</span></a>
+      <a class="text-link" href="#oefenroute">Bekijk de route <span aria-hidden="true">↓</span></a>
+    </div>
+    <p class="welcome-note">{% if user.is_authenticated %}Jouw eigen avontuur. Zonder haast of wedstrijd.{% else %}Gewoon proberen. Je hebt geen account nodig.{% endif %}</p>
+  </div>
+  <div class="mascot-scene" aria-hidden="true">
+    <div class="scene-orbit"></div>
+    <span class="scene-spark spark-one">✦</span><span class="scene-spark spark-two">✧</span>
+    <div class="mascot-bubble">Hé, jij kunt dit!</div>
+    {% include "_goat.html" with size=290 %}
+    <div class="floating-key key-f">f<span>linkerhand</span></div>
+    <div class="floating-key key-j">j<span>rechterhand</span></div>
+    <span class="scene-caption">Je vrolijkste type-maatje</span>
+  </div>
+</section>
+
+<section id="oefenroute" class="lesson-section module-section" aria-labelledby="route-title">
+  <div class="section-heading">
+    <div><p class="eyebrow">Oefenroute · {{ modules|length }} modules · {{ total_steps }} korte opdrachten</p><h2 id="route-title">Van thuisrij tot hele zinnen</h2>
+      <p class="section-intro">Zes modules met kleine oefenmomenten van elk vier opdrachten: opwarmen, iets nieuws, een mix en een toepassing. Je leert steeds een paar toetsen en herhaalt wat je al kent. Verdeel de momenten gerust over verschillende dagen. Je mag altijd stoppen, herhalen of doorgaan. Deze volgorde en omvang zijn een redactionele keuze en nog niet getoetst met kinderen.</p></div>
+  </div>
+  {% if state %}
+    <div class="module-status card" role="status">
+      {% if state.all_done %}
+        <p><strong>Oefenroute geoefend!</strong> Je hebt alle {{ state.total }} opdrachten bewaard. Dat betekent dat je hebt geoefend, niet dat je al blind kunt typen. Herhalen mag altijd.</p>
+      {% else %}
+        <p><strong>{{ state.count }} van {{ state.total }} opdrachten geoefend.</strong> {% if state.count %}Volgende stap: <a href="{% url 'exercise' state.next.slug %}">{{ state.next.title }}</a>.{% else %}Begin bij opdracht 1 of kies zelf.{% endif %}</p>
+        {% if state.warmup %}<p class="module-warmup">Een tijdje weggeweest? Even opwarmen kan met <a href="{% url 'exercise' state.warmup.slug %}">{{ state.warmup.title }}</a>{% if state.review %} of herhaal een tekst uit <a href="{% url 'exercise' state.review.slug %}">module {{ state.review.module }}</a>{% endif %}.</p>{% endif %}
+      {% endif %}
+    </div>
+  {% else %}
+    <p class="module-status card guest-note">Je kunt alles zonder account doen. Zonder account onthoudt de typgeit niet welke opdrachten je al deed. <a href="{% url 'account_signup' %}">Maak een account</a> als je een volgende keer verder wilt waar je gebleven was.</p>
+  {% endif %}
+  <div class="module-list">
+  {% for entry in modules %}
+    <details class="module-panel" id="module-{{ entry.module.number }}"{% if entry.open %} open{% endif %}>
+      <summary>
+        <span class="module-badge" aria-hidden="true">{{ entry.module.number }}</span>
+        <span class="module-heading"><strong>Module {{ entry.module.number }} · {{ entry.module.title }}</strong><small>{{ entry.module.summary }}</small></span>
+        <span class="module-count">{% if entry.info %}{{ entry.info.count }} van {{ entry.info.total }}{% else %}{{ entry.moments|length }} momenten{% endif %}</span>
+      </summary>
+      <p class="section-intro">{{ entry.module.intro }}</p>
+      <ol class="moment-grid">
+        {% for m in entry.moments %}
+          <li class="moment-card lesson-tone-{{ forloop.counter }}">
+            <p class="moment-number">Moment {{ m.moment.number }}</p>
+            <h3>{{ m.moment.title }}</h3>
+            <p class="lesson-goal">{{ m.moment.intro }}</p>
+            <ol class="step-list">
+              {% for s in m.steps %}
+                <li><a href="{% url 'exercise' s.step.slug %}"{% if s.is_next %} aria-current="step"{% endif %}><span class="step-title">{{ s.step.position }}. {{ s.step.title }}</span>{% if s.done %}<span class="step-state practiced">geoefend</span>{% elif s.is_next %}<span class="step-state next">hier verder</span>{% endif %}</a></li>
+              {% endfor %}
+            </ol>
+          </li>
+        {% endfor %}
+      </ol>
+      <p class="module-repeat-link"><a href="{% url 'practice' %}#module-{{ entry.module.number }}">Herhaalteksten voor module {{ entry.module.number }}</a></p>
+    </details>
+  {% endfor %}
+  </div>
+  <div class="roadmap card practice-teaser">
+    <h3>Herhaalplek</h3>
+    <p>Los van de route: {{ repeat_total }} herhaalteksten (drie per module) en {{ final_total }} langere teksten om zo vaak te typen als je wilt, ook als je de route af hebt. Ze tellen niet mee voor de route. <a href="{% url 'practice' %}">Naar de Herhaalplek</a>.</p>
+  </div>
+</section>
+
+<section id="oefeningen" class="lesson-section sample-section" aria-labelledby="lessons-title">
+  <div class="section-heading">
+    <div><p class="eyebrow">Los van de oefenroute</p><h2 id="lessons-title">Losse proefoefeningen</h2><p class="section-intro">Zes voorbeelden uit de eerste versie. Ze horen niet bij de oefenroute en tellen daar niet mee. Sommige gebruiken letters of tekens die je in de route nog niet hebt geleerd.</p></div>
+    <span class="section-label">{{ items|length }} proefoefeningen · Jij kiest je tempo</span>
+  </div>
+  <ol class="lesson-grid">
+    {% for item in items %}
+      <li class="lesson-card lesson-tone-{{ forloop.counter }}">
+        <div class="lesson-topline">
+          <span class="lesson-icon" aria-hidden="true">{% cycle 'fj' 'Aa' '↗' 'abc' 'Zin.' '?!' %}</span>
+          <span class="lesson-number">0{{ forloop.counter }}</span>
+        </div>
+        <h3><a href="{% url 'exercise' item.exercise.slug %}">{{ item.exercise.title }}</a></h3>
+        <p class="lesson-goal">{{ item.exercise.goal }}</p>
+        <div class="lesson-bottom">
+          {% if item.stats %}<span class="lesson-state practiced">{{ item.stats.n }}× geoefend</span>{% else %}<span class="lesson-state">Klaar voor een avontuur?</span>{% endif %}
+          <a class="lesson-open" href="{% url 'exercise' item.exercise.slug %}" aria-label="Oefenen: {{ item.exercise.title }}"><span aria-hidden="true">→</span></a>
+        </div>
+      </li>
+    {% endfor %}
+  </ol>
+</section>
+<aside class="gentle-note"><span aria-hidden="true">✦</span><p><strong>Oefening baart geit.</strong> Een foutje hoort erbij. Je mag altijd pauzeren of nog eens proberen.</p></aside>
+{% endblock %}
