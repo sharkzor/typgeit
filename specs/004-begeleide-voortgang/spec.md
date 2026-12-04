@@ -2,6 +2,7 @@
 
 **Created**: 2026-12-04
 **Status**: Door eigenaar gekozen aanpassing; te evalueren in gebruik
+(Gedeeltelijk vervangen door `specs/005-tempo-en-sterren`: routestappen zonder nieuwe toetsen eisen nu ook tempo; dit document blijft de auditgeschiedenis.)
 **Input**: Onderzoek hoe fouten, herhaling en tempo beter meegenomen kunnen
 worden; implementeer met Sonnet 5.5, commit en push na controle.
 Eigenaar kiest één verplichte herkansing na een te lage nauwkeurigheid,

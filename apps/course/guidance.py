@@ -1,12 +1,20 @@
-"""Begeleide voortgang: voorlopig oefendoel per routeopdracht en persoonlijk tempo.
+"""Begeleide voortgang: voorlopige oefendoelen per routeopdracht en persoonlijk tempo.
 
-De 90% is een voorlopige beleidskeuze van de eigenaar, geen bewezen beheersingsnorm. Het doel is
-los van de sterren (die op afgeronde nauwkeurigheid blijven staan). Zie
-specs/004-begeleide-voortgang/. De browser spiegelt deze drempels in static/js/guidance.js.
+De 90% en de modulesnelheden zijn voorlopige beleidskeuzes van de eigenaar, geen bewezen
+beheersings- of leeftijdsnormen. Het doel is los van de sterren (die op afgeronde nauwkeurigheid
+blijven staan). Zie specs/004-begeleide-voortgang/ en specs/005-tempo-en-sterren/. De browser
+spiegelt deze drempels in static/js/guidance.js.
 """
 
 GOAL_PERCENT = 90
-GOAL_VERSION = 1  # Attempt.goal_version: 0 = oude poging zonder beoordeling
+# Attempt.goal_version: 0 = oude poging zonder beoordeling, 1 = beoordeeld op alleen 90%
+# nauwkeurigheid (004), 2 = beoordeeld volgens 005 (90% en, zonder nieuwe toetsen, het moduletempo).
+GOAL_VERSION_ACCURACY = 1
+GOAL_VERSION = 2
+
+# Voorlopig verplicht tempo (gestandaardiseerde woorden per minuut) per module, alleen op
+# routeopdrachten zonder nieuwe toetsen.
+ROUTE_TEMPO_GOALS = {1: 5, 2: 8, 3: 10, 4: 12, 5: 15, 6: 20}
 
 TEMPO_MIN_ACCURACY = 90
 TEMPO_MIN_CHARS = 150
@@ -35,32 +43,87 @@ def goal_met(correct, errors):
     return meets_percent(correct, errors, GOAL_PERCENT)
 
 
-def step_state(rows, advanced=False):
-    """Afgeleide staat van één routestap uit de pogingen (goal_version, juist, fout) en de keuze.
+def tempo_met(correct, active_ms, goal):
+    """Ongeronde snelheid: correct / 5 per actieve minuut, dus correct * 12000 / active_ms."""
+    return active_ms > 0 and correct * 12_000 >= goal * active_ms
 
-    Prioriteit: doel gehaald, bewust verder, oude poging, tweede lage poging, eerste lage poging.
-    """
-    rows = list(rows)
-    guided = [(c, e) for version, c, e in rows if version >= GOAL_VERSION]
-    lows = sum(not goal_met(c, e) for c, e in guided)
-    if any(goal_met(c, e) for c, e in guided):
-        state = "met"
-    elif advanced:
-        state = "advanced"
-    elif len(guided) < len(rows):
-        state = "legacy"
-    elif lows >= 2:
-        state = "choice"
-    elif lows == 1:
-        state = "retry"
-    else:
-        state = "none"
+
+def attempt_goal(correct, errors, active_ms, tempo_goal=None):
+    """Beoordeling van één nieuwe poging: beide doelen moeten in dezelfde poging gehaald zijn."""
+    accuracy_ok = goal_met(correct, errors)
+    speed_ok = None if tempo_goal is None else tempo_met(correct, active_ms, tempo_goal)
+    return {
+        "accuracy_met": accuracy_ok,
+        "speed_met": speed_ok,
+        "tempo_goal": tempo_goal,
+        "met": accuracy_ok and speed_ok is not False,
+    }
+
+
+def _result(state, lows, rows, advanced, tempo_goal):
     return {
         "state": state,
         "lows": lows,
         "seq": len(rows) + int(advanced),
         "forward": state not in GATING_STATES,
+        "tempo_goal": tempo_goal,
     }
+
+
+def step_state(rows, advanced=False, tempo_goal=None):
+    """Afgeleide staat van één routestap uit de pogingen en de keuze.
+
+    `rows` zijn (goal_version, juist, fout[, active_ms]). Zonder `tempo_goal` (opdracht met nieuwe
+    toetsen) geldt de begrensde regel van 004: doel gehaald, bewust verder, oude poging, tweede
+    lage poging, eerste lage poging. Met `tempo_goal` moeten nauwkeurigheid en tempo in dezelfde
+    nieuwe poging gehaald zijn en bestaat er geen keuze om te omzeilen. Eerder verkregen toegang
+    (oude poging, oude nauwkeurige poging, bewust verder) blijft behouden, zonder te doen alsof
+    het gecombineerde doel gehaald is.
+    """
+    rows = [(row[0], row[1], row[2], row[3] if len(row) > 3 else None) for row in list(rows)]
+    if tempo_goal is None:
+        guided = [(c, e) for version, c, e, _ in rows if version >= GOAL_VERSION_ACCURACY]
+        lows = sum(not goal_met(c, e) for c, e in guided)
+        if any(goal_met(c, e) for c, e in guided):
+            state = "met"
+        elif advanced:
+            state = "advanced"
+        elif len(guided) < len(rows):
+            state = "legacy"
+        elif lows >= 2:
+            state = "choice"
+        elif lows == 1:
+            state = "retry"
+        else:
+            state = "none"
+        return _result(state, lows, rows, advanced, None)
+    strict_met = False
+    old_pass = False
+    lows = 0
+    for version, c, e, ms in rows:
+        if version >= GOAL_VERSION:
+            if ms is not None and attempt_goal(c, e, ms, tempo_goal)["met"]:
+                strict_met = True
+            else:
+                lows += 1
+        elif version == GOAL_VERSION_ACCURACY:
+            if goal_met(c, e):
+                old_pass = True
+            else:
+                lows += 1
+    if strict_met:
+        state = "met"
+    elif old_pass:
+        state = "legacy"
+    elif advanced:
+        state = "advanced"
+    elif any(version < GOAL_VERSION_ACCURACY for version, *_ in rows):
+        state = "legacy"
+    elif lows:
+        state = "retry"
+    else:
+        state = "none"
+    return _result(state, lows, rows, advanced, tempo_goal)
 
 
 def standard_wpm(length, active_ms):

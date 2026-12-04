@@ -21,13 +21,22 @@
     <p>{{ exercise.explanation }}</p>
     {% if step %}
       <div id="guided-intro" class="guided-card">
+        {% if tempo_goal %}
+        <h3>Jouw oefendoelen</h3>
+        <ul class="goal-list">
+          <li><strong>Nauwkeurig:</strong> minstens {{ guided_config.goalPercent }}% goede toetsen. Dit gaat voor.</li>
+          <li><strong>Vlot:</strong> minstens {{ tempo_goal }} woorden per minuut (een voorlopig doel voor module {{ module.number }}).</li>
+        </ul>
+        <p>Beide doelen moeten in <strong>dezelfde poging</strong> lukken. Lukt het nog niet? Dan probeer je het opnieuw, zo vaak als je wilt: bij deze opdracht kun je het doel niet overslaan. Je mag altijd stoppen of vrij oefenen. Typ rustig en nauwkeurig; tempo komt met oefening.</p>
+        <p class="guided-small">Tempo telt de goede toetsen gedeeld door 5, per actieve minuut. Pauzes en verkeerde toetsen tellen niet mee. Dit zijn voorlopige oefendoelen van de typgeit, geen leeftijdsnorm en geen bewijs dat je iets al kunt. Sterren zijn een aparte beloning voor nauwkeurigheid.</p>
+        {% else %}
         <h3>Jouw oefendoel</h3>
-        <p>Probeer minstens <strong>{{ guided_config.goalPercent }}% goede toetsen</strong>. Hoe snel je typt maakt hier niet uit. Lukt dat niet? Dan doe je deze opdracht nog <strong>één keer</strong> helemaal opnieuw. Daarna mag je zelf kiezen om verder te gaan.</p>
+        <p>Probeer minstens <strong>{{ guided_config.goalPercent }}% goede toetsen</strong>. Hoe snel je typt maakt hier niet uit, want je maakt kennis met nieuwe toetsen. Lukt dat niet? Dan doe je deze opdracht nog <strong>één keer</strong> helemaal opnieuw. Daarna mag je zelf kiezen om verder te gaan.</p>
         <p class="guided-small">Dit is een voorlopig oefendoel van de typgeit, geen bewijs dat je iets al kunt. Sterren zijn een aparte beloning.</p>
+        {% endif %}
         <p id="guided-state" class="guided-state" role="status"></p>
         <p id="guided-earlier" class="guided-state" hidden></p>
         <p id="guided-storage" class="guided-small" hidden></p>
-        <p id="guided-intro-actions" hidden><button id="guided-continue-intro" type="button" class="btn btn-quiet">Toch verder, later oefenen</button></p>
       </div>
     {% endif %}
     {% if practice and practice.kind == "final" %}
@@ -56,7 +65,7 @@
     {% if practice %}<p class="drill-note">Herhalen is vrijblijvend. Deze tekst telt niet mee voor de oefenroute, er is geen tijdslimiet en je kunt altijd stoppen.{% if practice.kind == "repeat" %} De tekst gebruikt alleen toetsen uit module 1 tot en met {{ practice.module }}.{% endif %}</p>{% endif %}
     <p class="tip"><span aria-hidden="true">✦</span> {{ exercise.tip }}</p>
     <p class="instruction-note">Gebruik je toetsenbord. Een verkeerde toets? Probeer gewoon opnieuw. Met <kbd>Esc</kbd> of Pauze neem je even rust.</p>
-    <p class="mt-5"><button id="start" type="button" class="btn">Start de oefening <span aria-hidden="true">→</span></button></p>
+    <p class="mt-5"><button id="start" type="button" class="btn">Start de oefening <span aria-hidden="true">→</span></button>{% if step %} <span id="guided-intro-actions" hidden><button id="guided-continue-intro" type="button" class="btn btn-quiet">Toch verder, later oefenen</button></span>{% endif %}</p>
     <noscript><p class="alert alert-error mt-4">Voor deze oefening is JavaScript nodig.</p></noscript>
     {% if step and not can_save %}<p class="mt-4 text-sm guest-note">Je kunt alle opdrachten van de oefenroute zonder account doen. Zonder account onthoudt de typgeit niet waar je bent gebleven.</p>{% endif %}
     {% if not can_save %}
@@ -104,12 +113,12 @@
     <p id="res-rating" class="rating-label"></p>
     <p id="res-message" class="result-message"></p>
     <p id="res-trophy-message" hidden class="trophy-message">Vijf sterren! Deze beker is voor jou.</p>
-    <p class="reward-note">Je verdient sterren door de juiste toetsen te vinden. Snelheid telt niet mee.{% if step or practice %} Sterren bewijzen geen snelheid of beheersing.{% endif %}</p>
+    <p class="reward-note">Je verdient sterren door de juiste toetsen te vinden. Snelheid telt niet mee voor sterren.{% if step or practice %} Sterren bewijzen geen snelheid of beheersing.{% endif %}</p>
     {% if step %}
       <div id="res-guidance" class="guided-card" hidden>
         <h3 id="res-guidance-title"></h3>
         <p id="res-guidance-text"></p>
-        <p id="res-guidance-actions" hidden><button id="guided-continue" type="button" class="btn btn-quiet">Toch verder, later oefenen</button></p>
+        <ul id="res-goals" class="goal-list" hidden></ul>
       </div>
     {% endif %}
     {% if practice and practice.kind == "final" %}
@@ -126,12 +135,13 @@
         {% if last_in_module %}<p>Elke opdracht afronden betekent dat je hebt geoefend. Het betekent niet dat je al blind kunt typen; daar is veel meer oefening voor nodig.</p>{% endif %}
       </div>
     {% endif %}
-    <div class="result-actions">
-      {% if step and not next_exercise %}<a class="btn" href="{% url 'home' %}#module-{{ module.number }}">Klaar voor nu</a>
+    <div class="result-actions" id="result-actions">
+      {% if step and not next_exercise %}<a class="btn" id="done-for-now" href="{% url 'home' %}#module-{{ module.number }}">Klaar voor nu</a>
         {% if next_moment_step %}<a class="btn btn-quiet" data-forward href="{% url 'exercise' next_moment_step.slug %}">Toch verder met {% if next_moment_step.module != module.number %}module {{ next_moment_step.module }}, {% endif %}moment {{ next_moment_step.moment }} <span aria-hidden="true">→</span><span class="sr-only">: {{ next_moment_step.title }}</span></a>{% endif %}
       {% endif %}
       {% if next_exercise %}<a class="btn" data-forward href="{% url 'exercise' next_exercise.slug %}">{% if step %}Volgende opdracht{% elif practice %}Andere herhaaltekst{% else %}Volgend avontuur{% endif %} <span aria-hidden="true">→</span><span class="sr-only">: {{ next_exercise.title }}</span></a>{% endif %}
-      <button id="again" type="button" class="btn{% if next_exercise or step %} btn-quiet{% endif %}">Nog een keer</button>
+      <span id="again-home" hidden></span>
+      <span id="again-group" class="actions-group"><button id="again" type="button" class="btn{% if next_exercise or step %} btn-quiet{% endif %}">Nog een keer</button>{% if step %}<button id="guided-continue" type="button" class="btn btn-quiet" hidden>Toch verder, later oefenen</button>{% endif %}</span>
       {% if practice and suggestion %}<a class="text-link" href="{% url 'exercise' suggestion.slug %}">Verder met de route</a>{% endif %}
       <a class="text-link" href="{% if practice %}{% url 'practice' %}{% elif step %}{% url 'home' %}#module-{{ module.number }}{% else %}{% url 'home' %}{% endif %}">{% if practice %}Herhaalplek{% elif step %}Oefenroute{% else %}Alle oefeningen{% endif %}</a>
     </div>

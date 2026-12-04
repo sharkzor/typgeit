@@ -1,11 +1,9 @@
-from math import floor
-
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 from . import guidance
-from .ratings import stars_for_accuracy
+from .ratings import accuracy_percent, stars_for_accuracy
 
 
 class Attempt(models.Model):
@@ -22,7 +20,7 @@ class Attempt(models.Model):
     target_length = models.PositiveIntegerField()
     # Door de browser gekozen id per voltooide poging; een herhaalde opslag levert dezelfde rij op.
     attempt_id = models.UUIDField(null=True, blank=True, editable=False)
-    # 0 = oude poging zonder beoordeling, 1 = beoordeeld op het voorlopige 90%-doel.
+    # 0 = oude poging zonder beoordeling, 1 = alleen 90% nauwkeurigheid (004), 2 = beleid van 005.
     goal_version = models.PositiveSmallIntegerField(default=0)
     # Tempo van de referentiepoging die bij het begin van deze poging gold (alleen lange teksten).
     tempo_reference_wpm = models.PositiveSmallIntegerField(null=True, blank=True)
@@ -41,8 +39,7 @@ class Attempt(models.Model):
 
     @property
     def accuracy(self):
-        total = self.correct_keystrokes + self.error_keystrokes
-        return floor(100 * self.correct_keystrokes / total + 0.5) if total else None
+        return accuracy_percent(self.correct_keystrokes, self.error_keystrokes)
 
     @property
     def stars(self):
@@ -54,8 +51,8 @@ class Attempt(models.Model):
 
     @property
     def goal_met(self):
-        """None voor een oude poging; die heeft geen nieuwe beoordeling."""
-        if self.goal_version < guidance.GOAL_VERSION:
+        """Alleen het nauwkeurigheidsdoel; None voor een oude poging zonder beoordeling."""
+        if self.goal_version < guidance.GOAL_VERSION_ACCURACY:
             return None
         return guidance.goal_met(self.correct_keystrokes, self.error_keystrokes)
 

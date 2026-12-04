@@ -26,7 +26,7 @@
 <section id="oefenroute" class="lesson-section module-section" aria-labelledby="route-title">
   <div class="section-heading">
     <div><p class="eyebrow">Oefenroute · {{ modules|length }} modules · {{ total_steps }} korte opdrachten</p><h2 id="route-title">Van thuisrij tot hele zinnen</h2>
-      <p class="section-intro">Zes modules met kleine oefenmomenten van elk vier opdrachten: opwarmen, iets nieuws, een mix en een toepassing. Je leert steeds een paar toetsen en herhaalt wat je al kent. Verdeel de momenten gerust over verschillende dagen. Je mag altijd stoppen of herhalen. Een route-opdracht met minstens 90% goede toetsen is een gehaald oefendoel; blijf je er onder, dan oefen je die opdracht één keer opnieuw en kies je daarna zelf of je verder gaat. Deze volgorde, omvang en dit doel zijn redactionele keuzes en nog niet getoetst met kinderen.</p></div>
+      <p class="section-intro">Zes modules met kleine oefenmomenten van elk vier opdrachten: opwarmen, iets nieuws, een mix en een toepassing. Je leert steeds een paar toetsen en herhaalt wat je al kent. Verdeel de momenten gerust over verschillende dagen. Je mag altijd stoppen of herhalen. Elke route-opdracht heeft een voorlopig oefendoel van minstens 90% goede toetsen. Bij opdrachten met nieuwe toetsen telt alleen dat: blijf je eronder, dan oefen je die opdracht één keer opnieuw en kies je daarna zelf of je verder gaat. Bij opdrachten met toetsen die je al kent komt er een rustig tempodoel bij ({{ tempo_goals }} woorden per minuut voor module 1 tot en met 6). Dat haal je samen met de 90% in dezelfde poging; opnieuw proberen kan zo vaak als je wilt en stoppen of vrij oefenen mag altijd. Deze volgorde, omvang en doelen zijn redactionele keuzes en nog niet getoetst met kinderen; de tempodoelen zijn geen leeftijdsnorm.</p></div>
   </div>
   {% if state %}
     <div class="module-status card" role="status">
@@ -37,7 +37,7 @@
         {% if state.warmup %}<p class="module-warmup">Een tijdje weggeweest? Even opwarmen kan met <a href="{% url 'exercise' state.warmup.slug %}">{{ state.warmup.title }}</a>{% if state.review %} of herhaal een tekst uit <a href="{% url 'exercise' state.review.slug %}">module {{ state.review.module }}</a>{% endif %}.</p>{% endif %}
       {% endif %}
       {% if state.count %}
-        <p>Geoefend is niet hetzelfde als doel gehaald (minstens 90% goede toetsen, een voorlopig oefendoel). <strong>{{ state.met_count }}</strong> opdrachten met doel gehaald{% if state.needs %}, <strong>{{ state.needs|length }}</strong> nog oefenen{% endif %}.</p>
+        <p>Geoefend is niet hetzelfde als doel gehaald (minstens 90% goede toetsen en, bij bekende toetsen, ook het tempodoel; voorlopige oefendoelen). <strong>{{ state.met_count }}</strong> opdrachten met doel gehaald{% if state.needs %}, <strong>{{ state.needs|length }}</strong> nog oefenen{% endif %}.</p>
         {% if state.needs %}
           <details class="finger-details"><summary>Nog oefenen ({{ state.needs|length }})</summary>
             <ul>{% for item in state.needs %}<li><a href="{% url 'exercise' item.step.slug %}">{{ item.step.title }}</a> · module {{ item.step.module }}, moment {{ item.step.moment }}</li>{% endfor %}</ul>
@@ -67,7 +67,7 @@
             <p class="lesson-goal">{{ m.moment.intro }}</p>
             <ol class="step-list">
               {% for s in m.steps %}
-                <li><a href="{% url 'exercise' s.step.slug %}"{% if s.is_next %} aria-current="step"{% endif %}><span class="step-title">{{ s.step.position }}. {{ s.step.title }}</span><span class="step-states">{% if s.status == "met" %}<span class="step-state goal">doel gehaald</span>{% elif s.label == "nog oefenen" %}<span class="step-state needs">nog oefenen</span>{% elif s.done %}<span class="step-state practiced">geoefend</span>{% endif %}{% if s.is_next %}<span class="step-state next">hier verder</span>{% endif %}</span></a></li>
+                <li><a href="{% url 'exercise' s.step.slug %}" data-step{% if s.tempo_goal %} data-strict="true"{% endif %}{% if s.is_next %} aria-current="step"{% endif %}><span class="step-title">{{ s.step.position }}. {{ s.step.title }}</span><span class="step-states">{% if s.status == "met" %}<span class="step-state goal">doel gehaald</span>{% elif s.label == "nog oefenen" %}<span class="step-state needs">nog oefenen</span>{% elif s.done %}<span class="step-state practiced">geoefend</span>{% endif %}{% if s.is_next %}<span class="step-state next">hier verder</span>{% endif %}</span>{% include "_best.html" with best=s.best slug=s.step.slug %}</a></li>
               {% endfor %}
             </ol>
           </li>
@@ -97,6 +97,7 @@
         </div>
         <h3><a href="{% url 'exercise' item.exercise.slug %}">{{ item.exercise.title }}</a></h3>
         <p class="lesson-goal">{{ item.exercise.goal }}</p>
+        <p class="lesson-best">{% include "_best.html" with best=item.best slug=item.exercise.slug %}</p>
         <div class="lesson-bottom">
           {% if item.stats %}<span class="lesson-state practiced">{{ item.stats.n }}× geoefend</span>{% else %}<span class="lesson-state">Klaar voor een avontuur?</span>{% endif %}
           <a class="lesson-open" href="{% url 'exercise' item.exercise.slug %}" aria-label="Oefenen: {{ item.exercise.title }}"><span aria-hidden="true">→</span></a>
@@ -106,5 +107,6 @@
   </ol>
 </section>
 <aside class="gentle-note"><span aria-hidden="true">✦</span><p><strong>Oefening baart geit.</strong> Een foutje hoort erbij. Je mag altijd pauzeren of nog eens proberen.</p></aside>
+{% if not can_save %}{% include "_best_template.html" %}{% endif %}
 {% endblock %}
-{% block scripts %}{% if not state %}{% load static %}<script type="module" src="{% static 'js/guest-home.js' %}"></script>{% endif %}{% endblock %}
+{% block scripts %}{% if not can_save %}{% load static %}<script type="module" src="{% static 'js/guest-home.js' %}"></script>{% endif %}{% endblock %}

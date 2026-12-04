@@ -13,6 +13,29 @@ export function goalMet(correct, errors, rules) {
   return meetsPercent(correct, errors, rules.goalPercent);
 }
 
+// Ongeronde snelheid: juist / 5 per actieve minuut, dus correct * 12000 / activeMs, in gehele
+// getallen vergeleken. 4,99 woorden per minuut haalt een doel van 5 niet.
+export function tempoMet(correct, activeMs, goal) {
+  return activeMs > 0 && correct * 12000 >= goal * activeMs;
+}
+
+// Beide doelen in dezelfde poging; `tempoGoal` is null bij een opdracht met nieuwe toetsen.
+export function attemptGoal({ correct, errors, activeMs }, tempoGoal, rules) {
+  const accuracyMet = goalMet(correct, errors, rules);
+  const speedMet = tempoGoal === null || tempoGoal === undefined ? null : tempoMet(correct, activeMs, tempoGoal);
+  return { accuracyMet, speedMet, met: accuracyMet && speedMet !== false };
+}
+
+// Tempo op een tiende naar beneden afgekapt, zodat een net gemist doel nooit als gehaald oogt.
+export function tempoTenths(correct, activeMs) {
+  const numerator = correct * 120000;
+  return (numerator - (numerator % activeMs)) / activeMs;
+}
+
+export function formatTenths(tenths) {
+  return `${Math.floor(tenths / 10)},${tenths % 10}`;
+}
+
 // Gestandaardiseerde woorden per minuut (5 tekens = 1 woord), op hele getallen afgerond.
 export function standardWpm(length, activeMs) {
   const numerator = 2 * length * 12000 + activeMs;
@@ -45,21 +68,49 @@ export function tempoOutcome(measure, previousWpm, rules) {
   };
 }
 
-// Gaststaat per routestap: { lows, met, advanced }. Alleen aantallen, nooit tekst.
+// Gaststaat per slug: { lows, met, advanced, released, stars, v }. Alleen aantallen en de beste
+// sterren, nooit tekst. `v` ontbreekt bij de oude staat van 004 (alleen lows/met/advanced); die
+// wordt bij het lezen expliciet vertaald in `upgradeEntry` zodat een lopende tab niets kwijtraakt.
 export function emptyEntry() {
-  return { lows: 0, met: false, advanced: false };
+  return { lows: 0, met: false, advanced: false, released: false, v: 2 };
 }
 
-export function stateOfEntry(entry) {
-  if (entry.met) return "met";
-  if (entry.advanced) return "advanced";
-  if (entry.lows >= 2) return "choice";
-  if (entry.lows === 1) return "retry";
+// Zet een oude 004-staat om. Bij een tempo-opdracht (`strict`) was "doel gehaald" alleen een
+// nauwkeurigheidsdoel: dat blijft toegang geven (`released`) maar is geen gecombineerd doel.
+export function upgradeEntry(entry, strict = false) {
+  if (entry.v === 2) return entry;
+  const base = { ...emptyEntry(), ...entry, v: 2 };
+  return strict ? { ...base, met: false, released: entry.met === true || entry.released === true } : base;
+}
+
+export function stateOfEntry(entry, strict = false) {
+  const e = upgradeEntry(entry, strict);
+  if (e.met) return "met";
+  if (strict) {
+    if (e.released) return "legacy";
+    if (e.advanced) return "advanced";
+    return e.lows >= 1 ? "retry" : "none";
+  }
+  if (e.advanced) return "advanced";
+  if (e.lows >= 2) return "choice";
+  if (e.lows === 1) return "retry";
   return "none";
 }
 
-export function entryAfterAttempt(entry, met) {
-  return met ? { ...entry, met: true } : { ...entry, lows: entry.lows + 1 };
+export function entryAfterAttempt(entry, met, strict = false) {
+  const e = upgradeEntry(entry, strict);
+  return met ? { ...e, met: true } : { ...e, lows: e.lows + 1 };
+}
+
+// De beste sterren van één echte poging; een lagere poging verlaagt dit nooit.
+export function withBestStars(entry, stars) {
+  const best = Math.max(entry.stars || 0, stars);
+  return best > 0 ? { ...entry, stars: best } : entry;
+}
+
+// Eerste eerdere tempo-opdracht met een open doel: die houdt in dit tabblad de volgende dicht.
+export function blockingEarlier(read, steps) {
+  return steps.find((step) => step.strict && stateOfEntry(read(step.slug), true) === "retry") || null;
 }
 
 export function isForward(state) {
@@ -98,10 +149,18 @@ export function createGuestStore(getStorage, key = GUEST_KEY) {
     return memory;
   }
 
-  const clean = (entry) =>
-    entry && typeof entry.lows === "number"
-      ? { lows: entry.lows, met: entry.met === true, advanced: entry.advanced === true }
-      : emptyEntry();
+  const clean = (entry) => {
+    if (!entry || typeof entry !== "object") return emptyEntry();
+    const base = {
+      lows: typeof entry.lows === "number" ? entry.lows : 0,
+      met: entry.met === true,
+      advanced: entry.advanced === true,
+      released: entry.released === true,
+    };
+    if (Number.isInteger(entry.stars) && entry.stars >= 1 && entry.stars <= 5) base.stars = entry.stars;
+    if (entry.v === 2) base.v = 2;
+    return base;
+  };
 
   return {
     get available() {

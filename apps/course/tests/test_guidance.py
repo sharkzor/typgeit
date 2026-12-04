@@ -7,7 +7,9 @@ from django.urls import reverse
 
 from apps.course import guidance
 from apps.course.models import Attempt, RouteAdvance
-from apps.course.route import FINAL_TEXTS, ROUTE_SLUGS, STEPS
+from apps.course.ratings import stars_for_accuracy
+from apps.course.route import FINAL_TEXTS, ROUTE_SLUGS, STEPS, tempo_goal
+from apps.course.views import _best_stars, _step_states
 
 from .test_app import PASSWORD, make_user, post_result
 
@@ -189,28 +191,26 @@ class LastStepAndGuestTests(TestCase):
             for step in STEPS[:-1]
         )
 
-    def test_last_step_needs_retry_then_choice_and_ends_at_home(self):
+    def test_last_strict_step_never_offers_a_choice_and_ends_at_home_when_met(self):
         user = make_user("kind@example.com")
         self.client.force_login(user)
         self.finish_route_except_last(user)
         slug = self.LAST.slug
+        self.assertIsNotNone(tempo_goal(self.LAST))
 
         def low():
             payload = step_payload(slug, len(TEXT[slug]))
             return post_result(self.client, payload, slug).json()
 
-        self.assertEqual(low()["guidance"]["state"], "retry")
-        home = self.client.get(reverse("home")).content.decode()
-        self.assertNotIn("Oefenroute geoefend!", home)
-        self.assertEqual(low()["guidance"]["state"], "choice")
+        for _ in range(3):
+            self.assertEqual(low()["guidance"]["state"], "retry")
         self.assertNotIn("Oefenroute geoefend!", self.client.get(reverse("home")).content.decode())
         page = self.client.get(reverse("exercise", args=[slug]))
         self.assertEqual(page.context["guided_config"]["continueUrl"], reverse("home"))
-        self.assertEqual(self.client.post(reverse("advance_step", args=[slug])).status_code, 200)
-        home = self.client.get(reverse("home")).content.decode()
-        # Bewust verder is geoefend, geen doel gehaald: de stap blijft nog oefenen.
-        self.assertIn("Oefenroute geoefend!", home)
-        self.assertIn("Nog oefenen (1)", home)
+        self.assertEqual(self.client.post(reverse("advance_step", args=[slug])).status_code, 409)
+        good = post_result(self.client, step_payload(slug, 0, active_ms=1000), slug).json()
+        self.assertEqual(good["guidance"]["state"], "met")
+        self.assertIn("Oefenroute geoefend!", self.client.get(reverse("home")).content.decode())
 
     def test_guest_page_lists_earlier_steps_for_client_side_tip_only(self):
         guest = Client()
@@ -220,6 +220,142 @@ class LastStepAndGuestTests(TestCase):
         self.client.force_login(make_user("kind@example.com"))
         account = self.client.get(reverse("exercise", args=[THIRD])).context["guided_config"]
         self.assertEqual(account["earlierSteps"], [])
+
+
+class StrictTempoTests(TestCase):
+    """Stappen zonder nieuwe toetsen (SECOND, module 1: 5 WPM) eisen nauwkeurigheid én tempo."""
+
+    def setUp(self):
+        self.user = make_user("kind@example.com")
+        self.client.force_login(self.user)
+        self.text = TEXT[SECOND]
+
+    def save(self, correct, errors, active_ms, user_client=None):
+        payload = {"active_ms": active_ms, "correct": correct, "errors": errors}
+        return post_result(user_client or self.client, payload, SECOND).json()
+
+    def test_goal_boundaries_are_unrounded(self):
+        self.assertTrue(guidance.tempo_met(5, 12000, 5))
+        self.assertFalse(guidance.tempo_met(5, 12001, 5))
+        # 4,99 woorden per minuut rondt af naar 5 maar haalt het doel niet.
+        self.assertFalse(guidance.tempo_met(499, 1200000, 5))
+        self.assertTrue(guidance.attempt_goal(90, 10, 1, 5)["accuracy_met"])
+        self.assertFalse(guidance.attempt_goal(899, 101, 1, 5)["accuracy_met"])
+
+    def test_both_goals_in_same_attempt_are_required(self):
+        n = len(self.text)
+        slow = self.save(n, 0, n * 12000)
+        self.assertEqual(slow["guidance"]["state"], "retry")
+        self.assertFalse(slow["goal_met"])
+        self.assertTrue(slow["goal"]["accuracy_met"])
+        self.assertFalse(slow["goal"]["speed_met"])
+        sloppy = self.save(n, n, 100)
+        self.assertTrue(sloppy["goal"]["speed_met"])
+        self.assertFalse(sloppy["goal"]["accuracy_met"])
+        self.assertEqual(sloppy["guidance"]["state"], "retry")
+
+    def test_no_choice_or_advance_after_repeated_misses(self):
+        for _ in range(3):
+            body = self.save(len(self.text), 0, len(self.text) * 12000)
+            self.assertEqual(body["guidance"]["state"], "retry")
+            self.assertFalse(body["guidance"]["forward"])
+        self.assertEqual(self.client.post(reverse("advance_step", args=[SECOND])).status_code, 409)
+        self.assertFalse(RouteAdvance.objects.exists())
+
+    def test_pending_step_blocks_direct_later_url_but_not_practice(self):
+        self.client.post(reverse("advance_step", args=[FIRST]))
+        self.save(len(self.text), 0, len(self.text) * 12000)
+        self.assertRedirects(
+            self.client.get(reverse("exercise", args=[THIRD])),
+            reverse("exercise", args=[SECOND]),
+        )
+        self.assertEqual(self.client.get(reverse("practice")).status_code, 200)
+
+    def test_met_releases_and_later_low_does_not_retrap(self):
+        n = len(self.text)
+        self.assertEqual(self.save(n, 0, 1000)["guidance"]["state"], "met")
+        self.assertEqual(self.save(n, n, n * 12000)["guidance"]["state"], "met")
+
+    def test_old_policy_access_is_preserved(self):
+        n = len(self.text)
+        Attempt.objects.create(
+            user=self.user,
+            exercise_slug=SECOND,
+            active_ms=n * 12000,
+            correct_keystrokes=n,
+            error_keystrokes=0,
+            target_length=n,
+            goal_version=1,
+        )
+        Attempt.objects.create(
+            user=self.user,
+            exercise_slug=THIRD,
+            active_ms=1,
+            correct_keystrokes=0,
+            error_keystrokes=5,
+            target_length=5,
+            goal_version=0,
+        )
+        states = _step_states(self.user)
+        self.assertEqual(states[SECOND]["state"], "legacy")
+        self.assertEqual(states[THIRD]["state"], "legacy")
+
+    def test_old_v1_lows_are_still_pending(self):
+        for _ in range(3):
+            Attempt.objects.create(
+                user=self.user,
+                exercise_slug=SECOND,
+                active_ms=1000,
+                correct_keystrokes=0,
+                error_keystrokes=5,
+                target_length=5,
+                goal_version=1,
+            )
+        self.assertEqual(_step_states(self.user)[SECOND]["state"], "retry")
+
+    def test_accounts_do_not_share_progress(self):
+        other = make_user("ander@example.com")
+        n = len(self.text)
+        self.save(n, 0, 1000)
+        self.assertNotIn(SECOND, _step_states(other))
+        self.assertEqual(_best_stars(other), {})
+
+
+class BestStarsTests(TestCase):
+    def setUp(self):
+        self.user = make_user("kind@example.com")
+        self.client.force_login(self.user)
+
+    def attempt(self, slug, correct, errors):
+        Attempt.objects.create(
+            user=self.user,
+            exercise_slug=slug,
+            active_ms=1000,
+            correct_keystrokes=correct,
+            error_keystrokes=errors,
+            target_length=correct,
+            goal_version=2,
+        )
+
+    def test_best_is_the_best_real_attempt_and_never_lowered(self):
+        self.attempt(SECOND, 100, 0)
+        self.attempt(SECOND, 50, 50)
+        self.assertEqual(_best_stars(self.user)[SECOND], 5)
+        self.attempt(THIRD, 10, 10)
+        self.assertEqual(_best_stars(self.user)[THIRD], stars_for_accuracy(50))
+
+    def test_home_and_practice_show_best_and_unattempted_labels(self):
+        self.attempt(SECOND, 100, 0)
+        home = self.client.get(reverse("home")).content.decode()
+        self.assertIn("Beste: 5 van 5 sterren", home)
+        self.assertIn("Nog niet geoefend", home)
+        self.assertIn("Nog niet geoefend", self.client.get(reverse("practice")).content.decode())
+
+    def test_guest_pages_load_template_not_server_stars(self):
+        guest = Client()
+        home = guest.get(reverse("home")).content.decode()
+        self.assertIn('id="best-template"', home)
+        self.assertNotIn("Beste:", home)
 
 
 class IdempotentSaveTests(TestCase):

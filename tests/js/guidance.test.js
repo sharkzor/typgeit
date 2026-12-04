@@ -2,15 +2,22 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  attemptGoal,
+  blockingEarlier,
   createGuestStore,
   emptyEntry,
   entryAfterAttempt,
+  formatTenths,
   goalMet,
   meetsPercent,
   newAttemptId,
   standardWpm,
   stateOfEntry,
+  tempoMet,
   tempoOutcome,
+  tempoTenths,
+  upgradeEntry,
+  withBestStars,
 } from "../../static/js/guidance.js";
 
 const rules = { goalPercent: 90, tempoMinAccuracy: 90, tempoMinChars: 150, tempoMinMs: 20000 };
@@ -127,4 +134,42 @@ test("gastopslag: schrijffout na een leesbeurt houdt staat in geheugen en meldt 
   assert.equal(store.available, false);
   assert.equal(store.read("start-1-1").lows, 2);
   assert.deepEqual(Object.keys(store.entries()), ["start-1-1"]);
+});
+
+test("tempodoel: exact en ongerond, 4,99 haalt 5 niet", () => {
+  assert.equal(tempoMet(5, 12000, 5), true);
+  assert.equal(tempoMet(5, 12001, 5), false);
+  assert.equal(tempoMet(499, 1200000, 5), false);
+  assert.equal(tempoTenths(499, 1200000), 49);
+  assert.equal(formatTenths(49), "4,9");
+});
+
+test("poging haalt alleen met nauwkeurigheid én tempo in dezelfde poging", () => {
+  const goal = (correct, errors, activeMs) => attemptGoal({ correct, errors, activeMs }, 5, rules);
+  assert.deepEqual(goal(90, 10, 12000 * 18), { accuracyMet: true, speedMet: true, met: true });
+  assert.equal(goal(90, 10, 12000 * 18 + 1).met, false);
+  assert.equal(goal(89, 11, 1000).met, false);
+});
+
+test("strikte stap: nooit keuze, 004-staat houdt toegang zonder gecombineerd doel", () => {
+  const low = { lows: 3, met: false, advanced: false, v: 2 };
+  assert.equal(stateOfEntry(low, true), "retry");
+  assert.equal(stateOfEntry(low, false), "choice");
+  const old = { lows: 0, met: true, advanced: false };
+  assert.equal(stateOfEntry(old, true), "legacy");
+  assert.equal(upgradeEntry(old, true).met, false);
+  assert.equal(stateOfEntry({ lows: 2, met: false, advanced: false }, true), "retry");
+  assert.equal(stateOfEntry(entryAfterAttempt(old, false, true), true), "legacy");
+  assert.equal(stateOfEntry(entryAfterAttempt(low, true, true), true), "met");
+});
+
+test("beste sterren dalen nooit en blokkeren zoekt open strikte stap", () => {
+  assert.equal(withBestStars({ ...emptyEntry(), stars: 4 }, 2).stars, 4);
+  assert.equal(withBestStars(emptyEntry(), 3).stars, 3);
+  assert.equal("stars" in withBestStars(emptyEntry(), 0), false);
+  const entries = { a: { lows: 1, met: false, advanced: false, v: 2 } };
+  const read = (slug) => entries[slug] || emptyEntry();
+  const steps = [{ slug: "a", strict: true }, { slug: "b", strict: true }];
+  assert.equal(blockingEarlier(read, steps).slug, "a");
+  assert.equal(blockingEarlier(read, [{ slug: "a", strict: false }]), null);
 });

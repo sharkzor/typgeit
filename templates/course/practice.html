@@ -5,9 +5,9 @@
 <section class="lesson-section practice-hub" aria-labelledby="practice-title">
   <div class="section-heading">
     <div><p class="eyebrow">Herhalen mag altijd</p><h1 id="practice-title">Herhaalplek</h1>
-      <p class="section-intro">Teksten om vaker te typen, voor of na de route. Kies zelf wat je wilt herhalen. Er is geen volgorde, geen tijdslimiet en geen minimum. Deze teksten tellen niet mee voor de voortgang van de oefenroute; je ziet alleen hoe vaak je ze hebt gedaan. Af en toe iets uit een eerdere module herhalen kan helpen, maar je hoeft niets.</p></div>
+      <p class="section-intro">Teksten om vaker te typen, voor of na de route. Kies zelf wat je wilt herhalen. Er is geen volgorde, geen tijdslimiet en geen minimum. Deze teksten tellen niet mee voor de voortgang van de oefenroute; je ziet hoe vaak je ze hebt gedaan en je beste sterren. Af en toe iets uit een eerdere module herhalen kan helpen, maar je hoeft niets.</p></div>
   </div>
-  {% if not user.is_authenticated %}<p class="module-status card guest-note">Je kunt alles zonder account doen. Zonder account onthoudt de typgeit niet wat je herhaalde.</p>{% endif %}
+  {% if not user.is_authenticated %}<p class="module-status card guest-note">Je kunt alles zonder account doen. Zonder account onthoudt de typgeit niet wat je herhaalde; alleen dit tabblad toont tijdelijk je beste sterren.</p>{% endif %}
   {% if state and state.next %}<p class="module-status card">Weer klaar voor iets nieuws? <a href="{% url 'exercise' state.next.slug %}">Ga verder met de route: {{ state.next.title }}</a>.</p>{% endif %}
   <div class="module-list">
   {% for group in groups %}
@@ -19,7 +19,7 @@
       </summary>
       <ol class="step-list practice-list">
         {% for item in group.items %}
-          <li><a href="{% url 'exercise' item.practice.slug %}"><span class="step-title">{{ item.practice.title }}</span>{% if item.count %}<span class="step-state practiced">{{ item.count }}× geoefend</span>{% endif %}</a></li>
+          <li><a href="{% url 'exercise' item.practice.slug %}"><span class="step-title">{{ item.practice.title }}</span>{% if item.count %}<span class="step-state practiced">{{ item.count }}× geoefend</span>{% endif %}{% include "_best.html" with best=item.best slug=item.practice.slug %}</a></li>
         {% endfor %}
       </ol>
     </details>
@@ -33,10 +33,12 @@
       <p class="section-intro">Deze teksten zijn langer (ongeveer 300 tekens). Pauzeer zo vaak als je wilt. Ze gebruiken hoofdletters, leestekens en cijfers; doe ze gerust pas als je de route kent.</p>
       <ol class="step-list practice-list">
         {% for item in finals %}
-          <li><a href="{% url 'exercise' item.practice.slug %}"><span class="step-title">{{ item.practice.title }}</span><span class="step-state">{{ item.length }} tekens{% if item.count %} · {{ item.count }}× geoefend{% endif %}{% if item.tempo %} · laatste tempo {{ item.tempo }} woorden per minuut{% endif %}</span></a></li>
+          <li><a href="{% url 'exercise' item.practice.slug %}"><span class="step-title">{{ item.practice.title }}</span><span class="step-state">{{ item.length }} tekens{% if item.count %} · {{ item.count }}× geoefend{% endif %}{% if item.tempo %} · laatste tempo {{ item.tempo }} woorden per minuut{% endif %}</span>{% include "_best.html" with best=item.best slug=item.practice.slug %}</a></li>
         {% endfor %}
       </ol>
     </details>
   </div>
 </section>
+{% if not can_save %}{% include "_best_template.html" %}{% endif %}
 {% endblock %}
+{% block scripts %}{% if not can_save %}{% load static %}<script type="module" src="{% static 'js/guest-home.js' %}"></script>{% endif %}{% endblock %}

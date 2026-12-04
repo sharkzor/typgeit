@@ -1,12 +1,18 @@
 import { createEngine, encouragement, formatSeconds, ratingForAccuracy } from "./typing-engine.js";
 import {
+  attemptGoal,
+  blockingEarlier,
   createGuestStore,
   entryAfterAttempt,
+  formatTenths,
   goalMet,
   isForward,
   newAttemptId,
   stateOfEntry,
   tempoOutcome,
+  tempoTenths,
+  upgradeEntry,
+  withBestStars,
 } from "./guidance.js";
 
 const root = document.getElementById("exercise");
@@ -19,7 +25,10 @@ if (root) {
   const starThresholds = JSON.parse(document.getElementById("star-thresholds").textContent);
   const config = JSON.parse(document.getElementById("guided-config").textContent);
   const guided = config.guided;
-  const store = guided && !canSave ? createGuestStore(() => window.sessionStorage) : null;
+  const tempoGoal = guided && typeof config.tempoGoal === "number" ? config.tempoGoal : null;
+  const strict = tempoGoal !== null;
+  // Gasten onthouden in dit tabblad ook hun beste sterren van losse en vrije oefeningen.
+  const store = !canSave ? createGuestStore(() => window.sessionStorage) : null;
 
   const $ = (id) => document.getElementById(id);
   const intro = $("intro");
@@ -49,8 +58,8 @@ if (root) {
 
   function localGuidance() {
     const entry = store.read(slug);
-    const state = stateOfEntry(entry);
-    return { state, lows: entry.lows, seq: 0, forward: isForward(state) };
+    const state = stateOfEntry(entry, strict);
+    return { state, lows: entry.lows, seq: 0, forward: isForward(state), tempo_goal: tempoGoal };
   }
 
   // Een laat antwoord kan nieuwer zijn dan wat het scherm toont (pogingen worden in willekeurige
@@ -104,12 +113,27 @@ if (root) {
   const goal = config.goalPercent;
   const INTRO_STATE = {
     none: "",
-    retry: `Je vorige poging bleef onder ${goal}%. Probeer deze opdracht nu nog één keer helemaal opnieuw, rustig en met vingerhulp.`,
+    retry: strict
+      ? `Je vorige poging haalde nog niet allebei de doelen. Probeer deze opdracht opnieuw, rustig en nauwkeurig, met vingerhulp. Je kunt het zo vaak proberen als je wilt.`
+      : `Je vorige poging bleef onder ${goal}%. Probeer deze opdracht nu nog één keer helemaal opnieuw, rustig en met vingerhulp.`,
     choice: `Je hebt twee keer geoefend en bleef onder ${goal}%. Je mag nog een keer oefenen, of toch verder gaan en later terugkomen.`,
-    met: "Doel gehaald! Je mag verder. Herhalen mag altijd.",
-    advanced: "Je koos om verder te gaan. Deze opdracht staat bij ‘nog oefenen’; een nauwkeurige poging maakt er ‘doel gehaald’ van.",
-    legacy: "Je hebt deze opdracht al eerder geoefend. Je mag gewoon verder.",
+    met: strict
+      ? "Beide doelen gehaald! Je mag verder. Herhalen mag altijd."
+      : "Doel gehaald! Je mag verder. Herhalen mag altijd.",
+    advanced: strict
+      ? "Je koos eerder om verder te gaan. Deze opdracht staat bij ‘nog oefenen’; ‘doel gehaald’ wordt het pas als je nauwkeurigheid én tempo in één poging haalt."
+      : "Je koos om verder te gaan. Deze opdracht staat bij ‘nog oefenen’; een nauwkeurige poging maakt er ‘doel gehaald’ van.",
+    legacy: strict
+      ? "Je hebt deze opdracht al eerder geoefend en mag gewoon verder. De twee doelen heb je nog niet samen in één poging gehaald; je mag dat gerust proberen."
+      : "Je hebt deze opdracht al eerder geoefend. Je mag gewoon verder.",
   };
+
+  // Gasten hebben geen serverpoort. Een open tempodoel van een eerdere opdracht houdt deze opdracht
+  // wel dicht binnen dit tabblad; een nieuw tabblad is geen beveiligingsgrens.
+  function guestBlock() {
+    if (!store) return null;
+    return blockingEarlier((earlier) => store.read(earlier), config.earlierSteps || []);
+  }
 
   function renderIntro() {
     if (!guided) return;
@@ -118,24 +142,29 @@ if (root) {
     stateText.textContent = INTRO_STATE[state] || "";
     stateText.dataset.state = state;
     $("guided-intro-actions").hidden = state !== "choice";
+    const pendingRetry = state === "retry" || state === "choice";
+    const block = guestBlock();
+    $("start").hidden = Boolean(block);
+    $("start").firstChild.textContent = pendingRetry ? "Opnieuw proberen " : "Start de oefening ";
     const storage = $("guided-storage");
     if (store) {
       storage.hidden = false;
       storage.textContent = store.available
-        ? "Zonder account onthoudt de typgeit alleen in dit tabblad hoeveel pogingen onder het doel bleven (geen tekst). Sluit je het tabblad, dan is dat weg."
+        ? "Zonder account onthoudt de typgeit alleen in dit tabblad hoeveel pogingen onder het doel bleven en je beste sterren (geen tekst). Sluit je het tabblad, dan is dat weg."
         : "Je browser laat geen tijdelijke opslag toe. De herkansing werkt alleen zolang je op deze pagina blijft; herlaad je, dan begint de opdracht opnieuw.";
     }
-    renderEarlier();
+    renderEarlier(block);
   }
 
-  // Gasten hebben geen serverpoort: een eerdere open herkansing in dit tabblad wordt alleen aangeraden.
-  function renderEarlier() {
+  function renderEarlier(block) {
     const box = $("guided-earlier");
     if (!box || !store) return;
-    const pending = (config.earlierSteps || []).find((step) => {
-      const state = stateOfEntry(store.read(step.slug));
-      return state === "retry" || state === "choice";
-    });
+    const pending =
+      block ||
+      (config.earlierSteps || []).find((step) => {
+        const state = stateOfEntry(store.read(step.slug), step.strict);
+        return state === "retry" || state === "choice";
+      });
     box.hidden = !pending;
     if (!pending) return;
     const link = document.createElement("a");
@@ -144,11 +173,85 @@ if (root) {
     box.replaceChildren(
       "Eerst nog even opnieuw proberen: ",
       link,
-      ". Je mag hier ook beginnen; dit is een tip van de typgeit, geen slot.",
+      block
+        ? ". In dit tabblad wacht deze opdracht daarop. Stoppen of vrij oefenen mag altijd; een nieuw tabblad is geen echt slot."
+        : ". Je mag hier ook beginnen; dit is een tip van de typgeit, geen slot.",
     );
   }
 
+  // Doelen van één poging: bij een opgeslagen poging komt dit van de server, anders is het lokaal berekend.
+  function goalInfo(attempt) {
+    const server = attempt.server && attempt.server.goal;
+    if (server) return { accuracyMet: server.accuracy_met, speedMet: server.speed_met, met: server.met };
+    return attemptGoal(attempt.measure, tempoGoal, config);
+  }
+
+  function percentTenths(measure) {
+    const total = measure.correct + measure.errors;
+    const numerator = measure.correct * 1000;
+    return total ? (numerator - (numerator % total)) / total : 0;
+  }
+
+  function renderGoals(attempt, info) {
+    const list = $("res-goals");
+    if (!strict || !info) {
+      list.hidden = true;
+      return;
+    }
+    const result = goalInfo(attempt);
+    const tenths = percentTenths(attempt.measure);
+    const wpm = formatTenths(tempoTenths(attempt.measure.correct, attempt.measure.activeMs));
+    const items = [
+      [`Nauwkeurigheid: ${formatTenths(tenths)}% goede toetsen (doel ${goal}%)`, result.accuracyMet],
+      [`Tempo: ${wpm} woorden per minuut (doel ${tempoGoal})`, result.speedMet],
+    ];
+    list.replaceChildren(
+      ...items.map(([text, ok]) => {
+        const item = document.createElement("li");
+        item.dataset.ok = String(ok);
+        item.textContent = `${text}: ${ok ? "gehaald ✓" : "nog niet gehaald"}`;
+        return item;
+      }),
+    );
+    list.hidden = false;
+  }
+
+  function strictMessage(attempt, info) {
+    const result = goalInfo(attempt);
+    if (result.met) {
+      return {
+        title: "Beide doelen gehaald!",
+        text: `Minstens ${goal}% goede toetsen én minstens ${tempoGoal} woorden per minuut, in dezelfde poging. Je mag verder.`,
+      };
+    }
+    const near = !result.accuracyMet && attempt.accuracy !== null && attempt.accuracy >= goal;
+    const nearText = near ? " Je zat er net onder; de procenten in de samenvatting zijn afgerond." : "";
+    if (info.state !== "retry") {
+      return {
+        title: "Doelen nog niet gehaald",
+        text: `Niet allebei de doelen in deze poging.${nearText} Je mag verder, want je had deze opdracht al eerder geoefend. Wil je de twee doelen nog samen halen, probeer het dan opnieuw.`,
+      };
+    }
+    if (!result.accuracyMet && result.speedMet === false) {
+      return {
+        title: "Nog niet op de doelen",
+        text: `Eerst nauwkeurigheid: zoek rustig de juiste toets en tik dan; het tempo komt daarna vanzelf. Beide doelen moeten in dezelfde poging lukken.${nearText} Probeer deze opdracht opnieuw; stoppen mag ook.`,
+      };
+    }
+    if (!result.accuracyMet) {
+      return {
+        title: "Nog niet nauwkeurig genoeg",
+        text: `Je tempo was genoeg, maar je bleef onder ${goal}% goede toetsen.${nearText} Nauwkeurigheid gaat voor: typ iets rustiger en zoek eerst de juiste toets. Probeer opnieuw; stoppen mag ook.`,
+      };
+    }
+    return {
+      title: "Nauwkeurig, maar nog niet vlot genoeg",
+      text: `Mooi nauwkeurig! Het tempodoel is nog niet gehaald. Probeer opnieuw in een rustig, steeds soepeler ritme. Nauwkeurigheid blijft voorop; stoppen mag ook.`,
+    };
+  }
+
   function guidanceMessage(attempt, info) {
+    if (strict) return strictMessage(attempt, info);
     const near = !attempt.met && attempt.accuracy !== null && attempt.accuracy >= goal;
     const nearText = near ? " Je zat er net onder; de procenten op het scherm zijn afgerond." : "";
     if (attempt.met) {
@@ -202,14 +305,25 @@ if (root) {
     $("res-guidance-title").textContent = message.title;
     $("res-guidance-text").textContent = message.text + (mode === "local" ? storageNotice() : "");
     $("res-guidance-text").dataset.state = "";
-    $("res-guidance-actions").hidden = !(info && info.state === "choice");
-    const pendingRetry = info && (info.state === "retry" || info.state === "choice");
-    again.textContent = info && info.state === "retry" ? "Opnieuw proberen" : "Nog een keer";
+    renderGoals(attempt, info);
+    const pendingRetry = Boolean(info && (info.state === "retry" || info.state === "choice"));
+    $("guided-continue").hidden = !(info && info.state === "choice");
+    again.textContent = pendingRetry ? "Opnieuw proberen" : "Nog een keer";
     again.classList.toggle("btn-quiet", !pendingRetry);
+    $("done-for-now")?.classList.toggle("btn-quiet", pendingRetry);
+    orderActions(pendingRetry);
     const open = Boolean(info && info.forward);
     root.querySelectorAll("[data-forward]").forEach((element) => {
       element.hidden = !open;
     });
+  }
+
+  // Bij een open doel staat opnieuw proberen vooraan in de leesvolgorde en op het scherm; de
+  // bewuste vervolgkeuze volgt direct daarna. Stoppen blijft bereikbaar maar is nooit de standaard.
+  function orderActions(pendingRetry) {
+    const group = $("again-group");
+    if (pendingRetry) $("result-actions").prepend(group);
+    else $("again-home").after(group);
   }
 
   function tempoText(outcome, mode) {
@@ -315,6 +429,7 @@ if (root) {
   }
 
   function begin() {
+    if (guestBlock()) return;
     if (lastResult && lastResult.failed && !lastResult.saved) showBackgroundFailure(lastResult);
     // Een nieuw begin maakt eerdere (nog lopende) opslagantwoorden verouderd voor het scherm.
     lastResult = null;
@@ -411,7 +526,7 @@ if (root) {
 
   async function continueAnyway(button, messageElement) {
     if (store) {
-      store.write(slug, { ...store.read(slug), advanced: true });
+      store.write(slug, { ...upgradeEntry(store.read(slug), strict), advanced: true });
       navigateOn();
       return;
     }
@@ -471,7 +586,11 @@ if (root) {
       },
       measure,
       accuracy: s.accuracy,
-      met: guided || config.tempo ? goalMet(s.correct, s.errors, config) : false,
+      met: strict
+        ? attemptGoal(measure, tempoGoal, config).met
+        : guided || config.tempo
+          ? goalMet(s.correct, s.errors, config)
+          : false,
       saving: false,
       saved: false,
       failed: null,
@@ -479,13 +598,18 @@ if (root) {
     };
     lastResult = attempt;
     if (store) {
-      store.write(slug, entryAfterAttempt(store.read(slug), attempt.met));
-      guidance = localGuidance();
+      const entry = guided ? entryAfterAttempt(store.read(slug), attempt.met, strict) : upgradeEntry(store.read(slug));
+      store.write(slug, withBestStars(entry, stars));
+      if (guided) guidance = localGuidance();
     }
     $("save-status").dataset.state = "";
     $("save-status").textContent = canSave
       ? ""
-      : "Je oefent zonder account: dit resultaat wordt niet bewaard.";
+      : `Je oefent zonder account: dit resultaat wordt niet bewaard.${
+          store.available
+            ? " Alleen dit tabblad onthoudt je beste sterren (geen tekst)."
+            : " Je browser laat geen tijdelijke opslag toe, dus ook je beste sterren worden niet onthouden."
+        }`;
     renderIntro();
     renderOutcome(attempt);
     save(attempt);

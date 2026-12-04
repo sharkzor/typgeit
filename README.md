@@ -39,7 +39,8 @@ Een Nederlandstalig typeoefenprototype met geitenthema, gericht op kinderen van 
   resultaten van ingelogde, bevestigde gebruikers. Duplicaten, losse proefoefeningen en herhaalteksten
   vullen de teller niet. Gasten worden niet gevolgd op de server. Geoefend betekent niet beheerst
   en ook niet "doel gehaald" (zie hieronder). Module 1 blijft "x van 24".
-- **Begeleide voortgang** (spec `specs/004-begeleide-voortgang`, vervangt de eerdere "nooit een
+- **Begeleide voortgang** (basis uit `specs/004-begeleide-voortgang`, hieronder aangescherpt door
+  005 voor opdrachten zonder nieuwe toetsen; vervangt de eerdere "nooit een
   poort"-regel voor routestappen): een routestap haalt het **voorlopige** oefendoel bij minstens
   **90% goede toetsen, ongerond** (89,5% haalt het niet; de sterren blijven op afgeronde
   nauwkeurigheid). De 90% is een redactionele keuze, geen wetenschappelijk bewezen norm. Een eerste
@@ -54,6 +55,25 @@ Een Nederlandstalig typeoefenprototype met geitenthema, gericht op kinderen van 
   bij geblokkeerde opslag meldt de pagina dat); dit is didactische begeleiding, geen beveiliging.
   Elke afgeronde poging krijgt een willekeurig `attempt_id`; opnieuw opslaan van dezelfde poging
   maakt geen tweede poging.
+- **Tempo en beste sterren** (spec `specs/005-tempo-en-sterren`): van de 136 routestappen hebben
+  **116** geen nieuwe toetsen; die vragen in dezelfde nieuwe poging **90% goede toetsen én een
+  voorlopig tempo** (module 1 t/m 6: 5, 8, 10, 12, 15 en 20 woorden per minuut, gestandaardiseerd
+  5 tekens = 1 woord, **ongerond** vergeleken: 4,99 haalt 5 niet). Er is geen tweede-poging-uitweg en geen
+  "toch verder" bij zo'n stap; stoppen, pauzeren en vrij oefenen blijven altijd kunnen. De overige
+  **20** introductiestappen (met nieuwe toetsen) houden de begrensde regel van 004. Het tempo is een
+  redactionele keuze en geen leeftijdsnorm. Het resultaat toont eerst nauwkeurigheid en daarna tempo,
+  elk met eigen status en zonder aftelling; "Opnieuw proberen" staat als eerste actie na een gemiste
+  stap, ook in de leesvolgorde. Eerdere toegang blijft: `goal_version` 0 en 004-pogingen met een
+  nauwkeurigheidsdoel of bewuste keuze blijven toegang geven zonder het gecombineerde doel te claimen;
+  lage 004-pogingen zonder keuze blijven *nog oefenen*. Vrij oefenen (herhaalteksten, eindteksten,
+  proefoefeningen) wordt nooit geblokkeerd en telt niet als route. Het lange-tekstfilter
+  (150 tekens, 20 seconden) geldt alleen voor het persoonlijk tempo, niet voor korte routestappen.
+  Elke oefenkaart toont de **beste sterren** van één echte poging (route 136, proefoefeningen 6,
+  herhaalteksten 18, eindteksten 6), of "Nog niet geoefend"; een latere lagere poging verlaagt dat
+  nooit. Voor accounts is dit het beste ooit, voor gasten het beste in dit tabblad vanaf nu
+  (`sessionStorage`, alleen een getal, geen tekst; oude gastgegevens zonder sterren tonen er geen).
+  Sterren blijven nauwkeurigheid-alleen en staan los van het doelstatuslabel. Dit vereist geen
+  migratie: `goal_version` 2 past in de bestaande kolom.
 - **Persoonlijk tempo** (alleen de zes lange teksten, los van sterren en poorten): tekens/5 per
   actieve minuut op hele getallen afgerond, alleen voor pogingen met minstens 90% goede toetsen,
   150 tekens en 20 seconden actieve tijd. De eerste geschikte poging is het startpunt; daarna is de
@@ -191,6 +211,12 @@ belastingtest gedaan.
 
 ## Validatie (ontwikkelmachine)
 
+- Tempo en beste sterren (2026-12-04, lokaal): Django 103 tests, JS 21, Playwright 27, ruff,
+  `makemigrations --check` schoon. De productiecontainer is op een afzonderlijk testvolume
+  gecontroleerd met oude 004-gegevens: bestaande toegang behouden, open doelen niet vrijgeven,
+  drie langzame pogingen zonder overslaan, dubbele opslag, exacte tempogrens, sterrenoverzicht
+  en proxyheaders/statische bestanden. De thuisinstallatie is niet gewijzigd. De tempoladder
+  en 90% zijn voorlopig en niet kindgevalideerd.
 - Begeleide voortgang (2026-12-04): Django 92 tests, JS 17, Playwright 22 (desktop, mobiel, reduced
   motion), ruff check/format, `makemigrations --check` schoon. Ook de productiecontainer is
   gebouwd en op een afzonderlijk testvolume vanaf het oude schema bijgewerkt: behoud van

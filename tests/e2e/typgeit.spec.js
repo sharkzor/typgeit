@@ -6,7 +6,7 @@ const TEXT = "fff jjj ddd kkk sss lll fj fj dk dk sl sl";
 async function startAndFocus(page) {
   await page.goto(EXERCISE);
   await page.locator("#exercise[data-ready='true']").waitFor();
-  await page.getByRole("button", { name: "Start de oefening" }).click();
+  await page.getByRole("button", { name: /Start de oefening|Opnieuw proberen/ }).click();
   await expect(page.locator("#line")).toBeFocused();
 }
 
@@ -138,7 +138,7 @@ test("nieuwe vormgeving blijft bruikbaar met toetsenbord en minder beweging", as
 
 async function completeCurrent(page, { sloppy = false } = {}) {
   const text = await page.locator("#exercise").getAttribute("data-text");
-  await page.getByRole("button", { name: "Start de oefening" }).click();
+  await page.getByRole("button", { name: /Start de oefening|Opnieuw proberen/ }).click();
   await expect(page.locator("#line")).toBeFocused();
   if (sloppy) await page.keyboard.type("x".repeat(text.length * 2));
   await page.keyboard.type(text);
@@ -174,7 +174,7 @@ test("gast loopt moment 1 door: vingerhulp met toetsenbord, lage score blokkeert
   await expect(page.getByText("Dit is een vingeroefening")).toBeVisible();
   await page.screenshot({ path: "test-results/module-exercise.png", fullPage: true });
 
-  await page.getByRole("button", { name: "Start de oefening" }).click();
+  await page.getByRole("button", { name: /Start de oefening|Opnieuw proberen/ }).click();
   await expect(page.locator("#finger-help")).toBeHidden();
   await page.locator("#finger-toggle").focus();
   await page.keyboard.press("Enter");
@@ -191,7 +191,7 @@ test("gast loopt moment 1 door: vingerhulp met toetsenbord, lage score blokkeert
   await page.reload();
   await page.locator("#exercise[data-ready='true']").waitFor();
   await expect(page.locator("#guided-state")).toContainText("opnieuw");
-  await page.getByRole("button", { name: "Start de oefening" }).click();
+  await page.getByRole("button", { name: /Start de oefening|Opnieuw proberen/ }).click();
   await page.keyboard.type("ff jj ff jj fff jjj fff jjj");
   await expect(page.getByRole("link", { name: /Volgende opdracht/ })).toBeVisible();
   await page.getByRole("link", { name: /Volgende opdracht/ }).click();
@@ -252,7 +252,7 @@ test("startmodule blijft bruikbaar op smal scherm", async ({ page }) => {
   await expect(page.getByText("Schema van een QWERTY-toetsenbord").first()).toBeVisible();
   await expectNoOverflow(page);
   await page.screenshot({ path: "test-results/module-exercise-mobile.png", fullPage: true });
-  await page.getByRole("button", { name: "Start de oefening" }).click();
+  await page.getByRole("button", { name: /Start de oefening|Opnieuw proberen/ }).click();
   await page.locator("#finger-toggle").click();
   await expect(page.locator("#finger-now")).toContainText("linkerhand, middelvinger");
   await expectNoOverflow(page);
@@ -282,7 +282,7 @@ test("nieuwe letters met Shift en leestekens kunnen worden afgerond", async ({ p
   await page.goto("/oefening/m6-4-2/");
   await page.locator("#exercise[data-ready='true']").waitFor();
   await expect(page.getByText("Vraagteken").first()).toBeVisible();
-  await page.getByRole("button", { name: "Start de oefening" }).click();
+  await page.getByRole("button", { name: /Start de oefening|Opnieuw proberen/ }).click();
   await page.locator("#finger-toggle").click();
   await expect(page.locator("#kb-live")).toBeVisible();
   await expect(page.locator("#kb-live .is-target").first()).toBeVisible();
@@ -513,7 +513,7 @@ test("gast: een open herkansing wordt op de route en bij latere stappen aangerad
   await page.goto("/oefening/start-1-2/");
   await page.locator("#exercise[data-ready='true']").waitFor();
   await expect(page.locator("#guided-earlier")).toContainText("Eerst nog even opnieuw proberen");
-  await expect(page.getByRole("button", { name: "Start de oefening" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: /Start de oefening|Opnieuw proberen/ })).toBeEnabled();
   await page.goto("/");
   await expect(page.locator("#guest-guidance")).toContainText("herkansing open");
   await expect(page.locator(".step-state.needs").first()).toHaveText("nog oefenen");
@@ -556,4 +556,182 @@ test("tempo: referentie ligt vast bij het laden, ook als een ander tabblad eerst
   await expect(tabA.locator("#tempo-intro-text")).toContainText("probeer");
   await run(tabA, 30000);
   await expect(tabA.locator("#res-tempo-text")).not.toContainText(`Vorige keer ${reference}`);
+});
+
+async function slowAttempt(page) {
+  const text = await page.locator("#exercise").getAttribute("data-text");
+  await page.getByRole("button", { name: /Start de oefening|Opnieuw proberen|Nog een keer/ }).click();
+  await page.keyboard.type(text.slice(0, 1));
+  await page.evaluate(() => (window.__skew += 600000));
+  await page.keyboard.type(text.slice(1));
+  await expect(page.locator("#result")).toBeVisible();
+}
+
+test("tempo-stap: nauwkeurig maar te langzaam blijft dicht, opnieuw proberen staat eerst", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.__skew = 0;
+    const original = performance.now.bind(performance);
+    performance.now = () => original() + window.__skew;
+  });
+  await login(page, "e2e-strict@example.com");
+  await page.goto("/oefening/start-1-2/");
+  await page.locator("#exercise[data-ready='true']").waitFor();
+  await expect(page.locator("ul.goal-list:not([id])")).toBeVisible();
+  for (let round = 0; round < 3; round += 1) {
+    await slowAttempt(page);
+    await expect(page.locator("#save-status")).toHaveText("Opgeslagen in je voortgang.");
+    await expect(page.locator("#res-goals")).toContainText("Nauwkeurigheid");
+    await expect(page.locator("#res-goals li[data-ok='true']")).toHaveCount(1);
+    await expect(page.locator("#res-goals li[data-ok='false']")).toHaveCount(1);
+    await expect(page.locator("#guided-continue")).toBeHidden();
+    await expect(page.getByRole("link", { name: /Volgende opdracht/ })).toBeHidden();
+    const order = await page.locator("#result-actions").evaluate((box) =>
+      [...box.querySelectorAll("a:not([hidden]), button:not([hidden])")]
+        .filter((el) => el.offsetParent !== null)
+        .map((el) => el.textContent.trim()),
+    );
+    expect(order[0]).toBe("Opnieuw proberen");
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Opnieuw proberen" })).toBeFocused();
+    if (round === 0) {
+      await expect(page.locator("#res-stars .is-earned")).toHaveCount(5);
+      await expect(page.locator("#res-trophy")).toBeVisible();
+      await page.screenshot({
+        path: "test-results/strict-miss.png",
+        fullPage: true,
+        animations: "disabled",
+      });
+    }
+    await page.reload();
+    await page.locator("#exercise[data-ready='true']").waitFor();
+  }
+  await page.goto("/oefening/start-1-3/");
+  await expect(page).toHaveURL(/\/oefening\/start-1-2\/$/);
+  await page.goto("/oefening/herhaal-1-1/");
+  await expect(page).toHaveURL(/herhaal-1-1/);
+  await page.goto("/oefening/start-1-2/");
+  await page.locator("#exercise[data-ready='true']").waitFor();
+  await completeCurrent(page);
+  await expect(page.locator("#res-goals li[data-ok='true']")).toHaveCount(2);
+  await expect(page.getByRole("link", { name: /Volgende opdracht/ })).toBeVisible();
+});
+
+test("beste sterren: account en gast, compact op mobiel, onaangetast door een lagere poging", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.__skew = 0;
+    const original = performance.now.bind(performance);
+    performance.now = () => original() + window.__skew;
+  });
+  await page.setViewportSize({ width: 360, height: 740 });
+  await login(page, "e2e-stars@example.com");
+  await page.goto("/oefening/start-1-1/");
+  await page.locator("#exercise[data-ready='true']").waitFor();
+  await completeCurrent(page);
+  await expect(page.locator("#save-status")).toHaveText("Opgeslagen in je voortgang.");
+  await page.goto("/oefening/start-1-2/");
+  await page.locator("#exercise[data-ready='true']").waitFor();
+  await slowAttempt(page);
+  await expect(page.locator("#save-status")).toHaveText("Opgeslagen in je voortgang.");
+  await page.goto("/oefening/thuisrij-letters/");
+  await page.locator("#exercise[data-ready='true']").waitFor();
+  await completeCurrent(page, { sloppy: true });
+  await expect(page.locator("#save-status")).toHaveText("Opgeslagen in je voortgang.");
+  await page.goto("/");
+  await expect(page.locator("[data-best-slot='start-1-1']")).toContainText("Beste: 5 van 5 sterren");
+  await expect(page.locator("[data-best-slot='start-1-3']")).toContainText("Nog niet geoefend");
+  const slot = page.locator("[data-best-slot='start-1-2']");
+  await expect(slot).toContainText("Beste: 5 van 5 sterren, beker");
+  await expect(slot.locator(".star.is-earned")).toHaveCount(5);
+  await expect(slot.locator(".trophy")).toBeVisible();
+  const card = page.locator(".moment-card").filter({ has: slot });
+  await expect(card.locator("a[href$='start-1-2/'] .step-state.needs")).toHaveText("nog oefenen");
+  await expect(page.locator("#module-1")).toHaveJSProperty("open", true);
+  await expectNoOverflow(page);
+  await card.scrollIntoViewIfNeeded();
+  await card.screenshot({ path: "test-results/best-stars-mobile.png", animations: "disabled" });
+  await page.goto("/herhalen/");
+  await expect(page.getByText("Nog niet geoefend").first()).toBeVisible();
+  await expectNoOverflow(page);
+});
+
+test("gast: open tempostap houdt elke latere routestap dicht in dit tabblad, vrij oefenen niet", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.__skew = 0;
+    const original = performance.now.bind(performance);
+    performance.now = () => original() + window.__skew;
+  });
+  await page.goto("/oefening/start-1-2/");
+  await page.locator("#exercise[data-ready='true']").waitFor();
+  await slowAttempt(page);
+  const start = page.locator("#start");
+  for (const later of ["/oefening/start-2-2/", "/oefening/start-1-3/"]) {
+    await page.goto(later);
+    await page.locator("#exercise[data-ready='true']").waitFor();
+    await expect(start).toBeHidden();
+    await expect(page.locator("#guided-earlier")).toContainText("Eerst nog even opnieuw proberen");
+    await page.reload();
+    await page.locator("#exercise[data-ready='true']").waitFor();
+    await expect(start).toBeHidden();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#line")).not.toBeFocused();
+  }
+  await page.goto("/oefening/herhaal-1-1/");
+  await page.locator("#exercise[data-ready='true']").waitFor();
+  await expect(page.getByRole("button", { name: /Start de oefening/ })).toBeVisible();
+  await page.goto("/oefening/thuisrij-letters/");
+  await page.locator("#exercise[data-ready='true']").waitFor();
+  await expect(page.getByRole("button", { name: /Start de oefening/ })).toBeVisible();
+
+  await page.goto("/oefening/start-1-2/");
+  await page.locator("#exercise[data-ready='true']").waitFor();
+  await completeCurrent(page);
+  await expect(page.locator("#res-goals li[data-ok='true']")).toHaveCount(2);
+  await page.goto("/oefening/start-2-2/");
+  await page.locator("#exercise[data-ready='true']").waitFor();
+  await expect(start).toBeVisible();
+});
+
+test("intro-keuze: Opnieuw proberen blijft eerste actie op resultaat en na herladen", async ({
+  page,
+}) => {
+  await login(page, "e2e-gate@example.com");
+  for (let round = 0; round < 2; round += 1) {
+    await page.goto("/oefening/start-1-1/");
+    await page.locator("#exercise[data-ready='true']").waitFor();
+    await completeCurrent(page, { sloppy: true });
+    await expect(page.locator("#save-status")).toHaveText("Opgeslagen in je voortgang.");
+  }
+  await expect(page.locator("#guided-continue")).toBeVisible();
+  const order = await page.locator("#result-actions").evaluate((box) =>
+    [...box.querySelectorAll("a, button")]
+      .filter((el) => el.offsetParent !== null)
+      .map((el) => el.textContent.trim()),
+  );
+  expect(order[0]).toBe("Opnieuw proberen");
+  expect(order.indexOf("Toch verder, later oefenen")).toBeGreaterThan(0);
+  await page.reload();
+  await page.locator("#exercise[data-ready='true']").waitFor();
+  const buttons = await page.locator("#start, #guided-continue-intro").evaluateAll((els) =>
+    els.filter((el) => el.offsetParent !== null).map((el) => el.textContent.trim()),
+  );
+  expect(buttons[0]).toMatch(/^Opnieuw proberen/);
+  expect(buttons[1]).toBe("Toch verder, later oefenen");
+});
+
+test("gast: beste sterren blijven in dit tabblad, zonder tekst", async ({ page }) => {
+  await page.goto("/oefening/start-1-1/");
+  await page.locator("#exercise[data-ready='true']").waitFor();
+  await completeCurrent(page);
+  await expect(page.locator("#save-status")).toContainText("beste sterren");
+  await page.goto("/");
+  await expect(page.locator("[data-best-slot='start-1-1']")).toContainText("Beste: 5 van 5 sterren");
+  await expect(page.locator("[data-best-slot='start-1-2']")).toContainText("Nog niet geoefend");
+  const stored = await page.evaluate(() => sessionStorage.getItem("typgeit:begeleiding:v1"));
+  expect(stored).not.toContain("fff");
 });

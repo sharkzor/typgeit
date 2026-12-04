@@ -9,7 +9,7 @@ mee voor de voortgang. Herhaalteksten kunnen met hetzelfde Attempt-model worden 
 
 from dataclasses import dataclass
 
-from . import content_repeat, content_route
+from . import content_repeat, content_route, guidance
 from .curriculum import MODULE_TITLE as MODULE1_TITLE
 from .curriculum import MOMENTS as MODULE1_MOMENTS
 from .curriculum import SPACE, Exercise, Moment, Step
@@ -140,6 +140,11 @@ REPEATS_BY_MODULE = {
 }
 FINAL_TEXTS = tuple(p for p in PRACTICE if p.kind == "final")
 _LEGACY = {exercise.slug: exercise for exercise in EXERCISES}
+
+
+def tempo_goal(step):
+    """Verplicht moduletempo van een routestap, of None bij een opdracht met nieuwe toetsen."""
+    return None if step.new_keys else guidance.ROUTE_TEMPO_GOALS[step.module]
 
 
 def known_keys_before(step):

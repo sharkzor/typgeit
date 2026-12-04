@@ -19,7 +19,7 @@ from .exercises import EXERCISES, next_exercise
 from .guidance import STATE_LABELS
 from .keyboard import key_map, keyboard_for
 from .models import Attempt, RouteAdvance
-from .ratings import STAR_THRESHOLDS
+from .ratings import STAR_THRESHOLDS, accuracy_percent, stars_for_accuracy
 from .route import (
     FINAL_TEXTS,
     MODULE_BY_NUMBER,
@@ -40,6 +40,7 @@ from .route import (
     new_keys_of,
     route_progress,
     step_after,
+    tempo_goal,
     uses_plain_text_note,
 )
 
@@ -58,18 +59,20 @@ def _step_states(user, slugs=None):
     """Afgeleide staat per routestap voor een ingelogde gebruiker (zie guidance.step_state)."""
     wanted = ROUTE_INDEX if slugs is None else slugs
     attempts = Attempt.objects.filter(user=user, exercise_slug__in=wanted).values_list(
-        "exercise_slug", "goal_version", "correct_keystrokes", "error_keystrokes"
+        "exercise_slug", "goal_version", "correct_keystrokes", "error_keystrokes", "active_ms"
     )
     rows = {}
-    for slug, version, correct, errors in attempts:
-        rows.setdefault(slug, []).append((version, correct, errors))
+    for slug, version, correct, errors, active_ms in attempts:
+        rows.setdefault(slug, []).append((version, correct, errors, active_ms))
     advanced = set(
         RouteAdvance.objects.filter(user=user, exercise_slug__in=wanted).values_list(
             "exercise_slug", flat=True
         )
     )
     return {
-        slug: guidance.step_state(rows.get(slug, []), slug in advanced)
+        slug: guidance.step_state(
+            rows.get(slug, []), slug in advanced, tempo_goal=tempo_goal(STEP_BY_SLUG[slug])
+        )
         for slug in set(rows) | advanced
     }
 
@@ -92,6 +95,27 @@ def _blocking_step(user, step):
         if info and info["state"] in guidance.GATING_STATES:
             return earlier
     return None
+
+
+def _best_stars(user):
+    """Hoogste sterrenscore van één echte poging per oefening, in één query.
+
+    Elke unieke combinatie van juist en fout is één echte poging; zo worden de beste
+    aantallen nooit onafhankelijk van elkaar gecombineerd. Alleen eigen pogingen, ongeacht
+    hoe lang geleden."""
+    if not user.is_authenticated:
+        return {}
+    rows = (
+        Attempt.objects.filter(user=user)
+        .values_list("exercise_slug", "correct_keystrokes", "error_keystrokes")
+        .distinct()
+    )
+    best = {}
+    for slug, correct, errors in rows:
+        stars = stars_for_accuracy(accuracy_percent(correct, errors))
+        if stars > best.get(slug, 0):
+            best[slug] = stars
+    return best
 
 
 def _tempo_snapshot(user, slug):
@@ -130,7 +154,10 @@ def home(request):
             .annotate(n=Count("id"), last=Max("created_at"))
         )
         stats = {row["exercise_slug"]: row for row in rows}
-    items = [{"exercise": e, "stats": stats.get(e.slug)} for e in EXERCISES]
+    best = _best_stars(request.user)
+    items = [
+        {"exercise": e, "stats": stats.get(e.slug), "best": best.get(e.slug)} for e in EXERCISES
+    ]
     next_step = state["next"] if state and state["count"] else None
     modules = []
     for module in MODULES:
@@ -152,6 +179,8 @@ def home(request):
                                 if state
                                 else None,
                                 "is_next": state is not None and state["next"] is step,
+                                "best": best.get(step.slug),
+                                "tempo_goal": tempo_goal(step),
                             }
                             for step in moment.steps
                         ],
@@ -169,6 +198,8 @@ def home(request):
             "state": state,
             "start_step": next_step or STEPS[0],
             "has_started": bool(state and state["count"]),
+            "can_save": _can_save(request.user),
+            "tempo_goals": ", ".join(str(v) for v in guidance.ROUTE_TEMPO_GOALS.values()),
             "total_steps": len(STEPS),
             "moment_count": MOMENT_COUNT,
             "repeat_total": sum(len(v) for v in REPEATS_BY_MODULE.values()),
@@ -241,6 +272,7 @@ def exercise_detail(request, slug):
         "guided": False,
         "tempo": False,
         "tempoReference": None,
+        "tempoGoal": None,
         "initial": None,
         "advanceUrl": None,
         "continueUrl": None,
@@ -251,7 +283,8 @@ def exercise_detail(request, slug):
             messages.info(
                 request,
                 f"Eerst nog even de opdracht ‘{blocking.title}’ opnieuw proberen. "
-                "Daarna kun je verder. Stoppen, herhalen en losse oefeningen mogen altijd.",
+                "Haal eerst het doel van die opdracht; dan kun je verder. "
+                "Stoppen, herhalen en losse oefeningen mogen altijd.",
             )
             return redirect("exercise", slug=blocking.slug)
         moment = moment_of(exercise)
@@ -276,22 +309,30 @@ def exercise_detail(request, slug):
             **_finger_context(exercise, known, new),
         )
         forward = context["next_exercise"] or context["next_moment_step"]
-        initial = {"state": "none", "lows": 0, "seq": 0, "forward": True}
+        step_goal = tempo_goal(exercise)
+        initial = guidance.step_state([], tempo_goal=step_goal)
         if context["can_save"]:
             initial = _step_states(request.user, {slug}).get(slug) or initial
         config.update(
             guided=True,
             initial=initial,
+            tempoGoal=step_goal,
             advanceUrl=reverse("advance_step", args=[slug]),
             continueUrl=reverse("exercise", args=[forward.slug]) if forward else reverse("home"),
             earlierSteps=[]
             if context["can_save"]
             else [
-                {"slug": s.slug, "title": s.title, "url": reverse("exercise", args=[s.slug])}
+                {
+                    "slug": s.slug,
+                    "title": s.title,
+                    "url": reverse("exercise", args=[s.slug]),
+                    "strict": tempo_goal(s) is not None,
+                }
                 for s in STEPS[: ROUTE_INDEX[slug]]
             ],
         )
         context["guided_state"] = initial
+        context["tempo_goal"] = step_goal
     elif isinstance(exercise, Practice):
         known = keys_through_module(exercise.module) if exercise.kind == "repeat" else None
         if known is None:
@@ -316,13 +357,14 @@ def exercise_detail(request, slug):
 @require_GET
 def practice_hub(request):
     counts = _practice_counts(request.user)
+    best = _best_stars(request.user)
     groups = []
     for module in MODULES:
         groups.append(
             {
                 "module": module,
                 "items": [
-                    {"practice": p, "count": counts.get(p.slug)}
+                    {"practice": p, "count": counts.get(p.slug), "best": best.get(p.slug)}
                     for p in REPEATS_BY_MODULE[module.number]
                 ],
             }
@@ -332,6 +374,7 @@ def practice_hub(request):
         {
             "practice": p,
             "count": counts.get(p.slug),
+            "best": best.get(p.slug),
             "length": len(p.text),
             "tempo": _tempo_reference(request.user, p.slug)
             if can_save and counts.get(p.slug)
@@ -343,7 +386,7 @@ def practice_hub(request):
     return render(
         request,
         "course/practice.html",
-        {"groups": groups, "finals": finals, "state": state},
+        {"groups": groups, "finals": finals, "state": state, "can_save": can_save},
     )
 
 
@@ -404,7 +447,19 @@ def _reference_wpm(user, exercise, reference_id):
 def _guidance_payload(user, exercise):
     if not isinstance(exercise, Step):
         return None
-    return _step_states(user, {exercise.slug}).get(exercise.slug) or guidance.step_state([])
+    return _step_states(user, {exercise.slug}).get(exercise.slug) or guidance.step_state(
+        [], tempo_goal=tempo_goal(exercise)
+    )
+
+
+def _goal_payload(attempt, exercise):
+    """Beoordeling van één opgeslagen poging; het moduletempo telt alleen bij nieuw beleid."""
+    if not isinstance(exercise, Step):
+        return None
+    goal = tempo_goal(exercise) if attempt.goal_version >= guidance.GOAL_VERSION else None
+    return guidance.attempt_goal(
+        attempt.correct_keystrokes, attempt.error_keystrokes, attempt.active_ms, goal
+    )
 
 
 def _result_payload(user, attempt, exercise, duplicate):
@@ -419,10 +474,12 @@ def _result_payload(user, attempt, exercise, duplicate):
             attempt.active_ms,
             attempt.tempo_reference_wpm,
         )
+    goal = _goal_payload(attempt, exercise)
     return {
         "saved": True,
         "duplicate": duplicate,
-        "goal_met": attempt.goal_met,
+        "goal_met": goal["met"] if goal else attempt.goal_met,
+        "goal": goal,
         "guidance": _guidance_payload(user, exercise),
         "tempo": tempo,
         "tempo_reference": next_reference,
@@ -493,15 +550,34 @@ def advance_step(request, slug):
         RouteAdvance.objects.get_or_create(user=request.user, exercise_slug=slug)
         info = _guidance_payload(request.user, step)
     elif info["state"] not in guidance.PASSED_STATES:
-        return JsonResponse(
-            {
-                "saved": False,
-                "error": "Probeer deze opdracht eerst nog één keer helemaal opnieuw.",
-                "guidance": info,
-            },
-            status=409,
+        retry = (
+            "Bij deze opdracht horen twee doelen en je kunt ze niet overslaan: oefen opnieuw."
+            if info["tempo_goal"]
+            else "Probeer deze opdracht eerst nog één keer helemaal opnieuw."
         )
+        return JsonResponse({"saved": False, "error": retry, "guidance": info}, status=409)
     return JsonResponse({"saved": True, "guidance": info})
+
+
+def _goal_text(attempt):
+    """Korte doeltekst per poging; oude pogingen beloven geen gecombineerd doel."""
+    if attempt.goal_version < guidance.GOAL_VERSION_ACCURACY:
+        return None
+    step = STEP_BY_SLUG[attempt.exercise_slug]
+    if tempo_goal(step) is None:
+        return "doel gehaald" if attempt.goal_met else "doel nog niet gehaald"
+    if attempt.goal_version < guidance.GOAL_VERSION:
+        return (
+            "nauwkeurigheidsdoel gehaald"
+            if attempt.goal_met
+            else "nauwkeurigheidsdoel niet gehaald"
+        )
+    goal = _goal_payload(attempt, step)
+    if goal["met"]:
+        return "beide doelen gehaald"
+    if goal["accuracy_met"]:
+        return "nauwkeurig, tempodoel nog niet gehaald"
+    return "nauwkeurigheidsdoel nog niet gehaald"
 
 
 @login_required
@@ -526,6 +602,7 @@ def progress(request):
     for attempt in attempts:
         attempt.title = titles.get(attempt.exercise_slug, attempt.exercise_slug)
         attempt.is_route = attempt.exercise_slug in ROUTE_INDEX
+        attempt.goal_text = _goal_text(attempt) if attempt.is_route else None
         attempt.tempo = attempt.tempo_wpm if attempt.exercise_slug in final_slugs else None
     total = Attempt.objects.filter(user=request.user).count()
     return render(

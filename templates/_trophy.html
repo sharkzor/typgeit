@@ -1,4 +1,4 @@
-<svg class="trophy" viewBox="0 0 100 104" width="{{ size|default:80 }}" height="{{ size|default:80 }}" role="img" aria-label="Beker voor vijf sterren" xmlns="http://www.w3.org/2000/svg">
+<svg class="trophy" viewBox="0 0 100 104" width="{{ size|default:80 }}" height="{{ size|default:80 }}"{% if decorative %} aria-hidden="true"{% else %} role="img" aria-label="Beker voor vijf sterren"{% endif %} xmlns="http://www.w3.org/2000/svg">
   <ellipse cx="50" cy="97" rx="32" ry="5" fill="#b67718" opacity=".12"/>
   <path d="M27 21 H12 V33 Q12 52 35 53 M73 21 H88 V33 Q88 52 65 53" fill="none" stroke="#d99a25" stroke-width="7" stroke-linejoin="round"/>
   <path d="M43 62 H57 V82 H43Z" fill="#df9c23"/>
