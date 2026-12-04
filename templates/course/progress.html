@@ -17,6 +17,11 @@
     <ul class="module-count-list">
       {% for module in modules %}<li>Module {{ module.number }} · {{ module.title }}: {% for number, info in state.modules.items %}{% if number == module.number %}{{ info.count }} van {{ info.total }}{% endif %}{% endfor %}</li>{% endfor %}
     </ul>
+    <p>Doel gehaald (minstens 90% goede toetsen, een voorlopig oefendoel): <strong>{{ state.met_count }}</strong>. Geoefend is niet hetzelfde als doel gehaald.</p>
+    {% if state.needs %}
+      <h3>Nog oefenen</h3>
+      <ul class="module-count-list">{% for item in state.needs %}<li><a href="{% url 'exercise' item.step.slug %}">{{ item.step.title }}</a> · module {{ item.step.module }}</li>{% endfor %}</ul>
+    {% endif %}
     <p><a href="{% url 'home' %}#oefenroute">Naar de oefenroute</a> · <a href="{% url 'practice' %}">Herhaalplek</a></p>
   </section>
 {% endif %}
@@ -26,7 +31,7 @@
     {% for a in attempts %}
       <li class="achievement-card">
         <div class="achievement-icon" aria-hidden="true">{% if a.stars == 5 %}{% include "_trophy.html" with size=56 %}{% else %}✦{% endif %}</div>
-        <div class="achievement-info"><h2><a href="{% url 'exercise' a.exercise_slug %}">{{ a.title }}</a></h2><p>{{ a.created_at|date:"j F Y · H:i" }}{% if a.stars == 5 %} · Beker verdiend!{% endif %}</p></div>
+        <div class="achievement-info"><h2><a href="{% url 'exercise' a.exercise_slug %}">{{ a.title }}</a></h2><p>{{ a.created_at|date:"j F Y · H:i" }}{% if a.stars == 5 %} · Beker verdiend!{% endif %}{% if a.is_route and a.goal_met is not None %} · {% if a.goal_met %}doel gehaald{% else %}doel nog niet gehaald{% endif %}{% endif %}{% if a.tempo %} · tempo {{ a.tempo }} woorden per minuut{% endif %}</p></div>
         {% include "_stars.html" with stars=a.stars %}
         <a class="lesson-open" href="{% url 'exercise' a.exercise_slug %}" aria-label="Opnieuw oefenen: {{ a.title }}"><span aria-hidden="true">→</span></a>
       </li>

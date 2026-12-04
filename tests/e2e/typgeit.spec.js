@@ -152,9 +152,9 @@ async function expectNoOverflow(page) {
   expect(overflow).toBe(false);
 }
 
-async function login(page) {
+async function login(page, email = "e2e@example.com") {
   await page.goto("/accounts/login/");
-  await page.getByLabel("E-mailadres").fill("e2e@example.com");
+  await page.getByLabel("E-mailadres").fill(email);
   await page.getByLabel("Wachtwoord").fill("geit-op-de-berg-42");
   await page.getByRole("button", { name: "Aanmelden", exact: true }).first().click();
   await expect(page.getByRole("link", { name: "Mijn voortgang" })).toBeVisible();
@@ -185,6 +185,14 @@ test("gast loopt moment 1 door: vingerhulp met toetsenbord, lage score blokkeert
   await page.keyboard.type("x".repeat(60));
   await page.keyboard.type("ff jj ff jj fff jjj fff jjj");
   await expect(page.getByRole("img", { name: "1 van 5 sterren" })).toBeVisible();
+  await expect(page.locator("#res-guidance")).toContainText("één keer helemaal opnieuw");
+  await expect(page.getByRole("link", { name: /Volgende opdracht/ })).toBeHidden();
+  await page.screenshot({ path: "test-results/guided-retry.png", fullPage: true });
+  await page.reload();
+  await page.locator("#exercise[data-ready='true']").waitFor();
+  await expect(page.locator("#guided-state")).toContainText("opnieuw");
+  await page.getByRole("button", { name: "Start de oefening" }).click();
+  await page.keyboard.type("ff jj ff jj fff jjj fff jjj");
   await expect(page.getByRole("link", { name: /Volgende opdracht/ })).toBeVisible();
   await page.getByRole("link", { name: /Volgende opdracht/ }).click();
 
@@ -227,9 +235,9 @@ test("opgeslagen module-voortgang overleeft opnieuw aanmelden; laatste opdracht 
   await expect(page.getByText("2 van 136 opdrachten geoefend")).toBeVisible();
   await expect(page.getByRole("link", { name: /Ga verder met de oefenroute/ })).toHaveAttribute(
     "href",
-    "/oefening/start-1-2/",
+    "/oefening/start-1-1/",
   );
-  await expect(page.getByText("hier verder")).toBeVisible();
+  await expect(page.getByText("nog oefenen").first()).toBeVisible();
   await page.screenshot({ path: "test-results/module-home-progress.png", fullPage: true });
   await page.goto("/voortgang/");
   await expect(page.getByText("2 van 136 opdrachten geoefend")).toBeVisible();
@@ -327,4 +335,225 @@ test("herhaalplek en nieuwe route: smal scherm en minder beweging", async ({ pag
   await expect(page.getByRole("link", { name: /Nieuw: r en u/ })).toBeVisible();
   await expectNoOverflow(page);
   await page.screenshot({ path: "test-results/route-mobile.png", fullPage: true });
+});
+
+test("account: eerste lage poging vraagt één herkansing, directe URL's blijven dicht, daarna bewuste keuze", async ({
+  page,
+}) => {
+  await login(page, "e2e-retry@example.com");
+  await page.goto("/oefening/start-1-1/");
+  await page.locator("#exercise[data-ready='true']").waitFor();
+  await completeCurrent(page, { sloppy: true });
+  await expect(page.locator("#save-status")).toHaveText("Opgeslagen in je voortgang.");
+  await expect(page.locator("#res-guidance")).toContainText("één keer helemaal opnieuw");
+  await expect(page.getByRole("link", { name: /Volgende opdracht/ })).toBeHidden();
+  await expect(page.locator("#guided-continue")).toBeHidden();
+
+  // Directe URL naar een latere stap leidt terug; vrij herhalen en de herhaalplek blijven open.
+  await page.goto("/oefening/start-1-2/");
+  await expect(page).toHaveURL(/\/oefening\/start-1-1\/$/);
+  await page.goto("/oefening/herhaal-1-1/");
+  await expect(page).toHaveURL(/herhaal-1-1/);
+  await page.goto("/");
+  await expect(page.getByText("nog oefenen").first()).toBeVisible();
+
+  await page.goto("/oefening/start-1-1/");
+  await page.locator("#exercise[data-ready='true']").waitFor();
+  await completeCurrent(page, { sloppy: true });
+  await expect(page.locator("#save-status")).toHaveText("Opgeslagen in je voortgang.");
+  await expect(page.locator("#guided-continue")).toBeVisible();
+  await expect(page.getByRole("link", { name: /Volgende opdracht/ })).toBeHidden();
+  await page.screenshot({ path: "test-results/guided-choice.png", fullPage: true });
+  await page.locator("#guided-continue").click();
+  await expect(page).toHaveURL(/\/oefening\/start-1-2\/$/);
+  await page.goto("/voortgang/");
+  await expect(page.getByRole("heading", { name: "Nog oefenen" })).toBeVisible();
+  await expect(page.getByText("doel nog niet gehaald").first()).toBeVisible();
+});
+
+test("account: opslagfout houdt de route dicht en opnieuw opslaan geeft één poging", async ({
+  page,
+}) => {
+  await login(page, "e2e-error@example.com");
+  await page.goto("/oefening/start-1-1/");
+  await page.locator("#exercise[data-ready='true']").waitFor();
+  await page.route("**/resultaat/", (route) => route.fulfill({ status: 500, body: "boem" }));
+  await completeCurrent(page);
+  await expect(page.locator("#save-status")).toContainText("Niet opgeslagen");
+  await expect(page.getByRole("link", { name: /Volgende opdracht/ })).toBeHidden();
+  await page.unroute("**/resultaat/");
+  await page.getByRole("button", { name: "Opnieuw opslaan" }).first().click();
+  await expect(page.locator("#save-status")).toHaveText("Opgeslagen in je voortgang.");
+  await expect(page.getByRole("link", { name: /Volgende opdracht/ })).toBeVisible();
+  await page.goto("/voortgang/");
+  await expect(page.getByRole("list", { name: "Mijn recente oefeningen" }).locator("li")).toHaveCount(1);
+});
+
+test("gast zonder browseropslag krijgt eerlijke melding en herkansing op dezelfde pagina", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "sessionStorage", {
+      get() {
+        throw new Error("geblokkeerd");
+      },
+    });
+  });
+  await page.goto("/oefening/start-1-1/");
+  await page.locator("#exercise[data-ready='true']").waitFor();
+  await expect(page.locator("#guided-storage")).toContainText("geen tijdelijke opslag");
+  await completeCurrent(page, { sloppy: true });
+  await expect(page.locator("#res-guidance")).toContainText("één keer helemaal opnieuw");
+  await expect(page.getByRole("link", { name: /Volgende opdracht/ })).toBeHidden();
+  await page.getByRole("button", { name: "Opnieuw proberen" }).click();
+  await page.keyboard.type("x".repeat(60));
+  await page.keyboard.type(await page.locator("#exercise").getAttribute("data-text"));
+  await expect(page.locator("#guided-continue")).toBeVisible();
+  await page.locator("#guided-continue").click();
+  await expect(page).toHaveURL(/\/oefening\/start-1-2\/$/);
+});
+
+test("lange tekst: persoonlijk tempo los van sterren, eerste meting is startpunt", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.__skew = 0;
+    const original = performance.now.bind(performance);
+    performance.now = () => original() + window.__skew;
+  });
+  await login(page, "e2e-final@example.com");
+  await page.goto("/oefening/lang-1/");
+  await page.locator("#exercise[data-ready='true']").waitFor();
+  const text = await page.locator("#exercise").getAttribute("data-text");
+  for (let round = 0; round < 2; round += 1) {
+    await page.getByRole("button", { name: round ? /Nog een keer/ : "Start de oefening" }).click();
+    await page.keyboard.type(text.slice(0, 1));
+    await page.evaluate((extra) => (window.__skew += extra), round ? 25000 : 40000);
+    await page.keyboard.type(text.slice(1));
+    await expect(page.locator("#save-status")).toHaveText("Opgeslagen in je voortgang.");
+    await expect(page.locator("#res-tempo-text")).toContainText(
+      round ? "Vorige keer" : "Je startpunt",
+    );
+    await expect(page.getByRole("img", { name: "5 van 5 sterren" })).toBeVisible();
+  }
+  await page.screenshot({ path: "test-results/tempo-result.png", fullPage: true });
+  await page.goto("/herhalen/");
+  await page.locator("#lange-teksten summary").click();
+  await expect(page.getByText("laatste tempo")).toBeVisible();
+});
+
+test("laat opslagantwoord van een eerdere poging toont de nieuwste begeleiding bij de huidige poging", async ({
+  page,
+}) => {
+  await login(page, "e2e-late@example.com");
+  await page.goto("/oefening/start-1-1/");
+  await page.locator("#exercise[data-ready='true']").waitFor();
+  let release;
+  const gate = new Promise((resolve) => (release = resolve));
+  let calls = 0;
+  await page.route("**/resultaat/", async (route) => {
+    calls += 1;
+    if (calls === 1) await gate;
+    await route.continue();
+  });
+  await completeCurrent(page, { sloppy: true });
+  await page.locator("#again").click();
+  const text = await page.locator("#exercise").getAttribute("data-text");
+  await page.keyboard.type("x".repeat(text.length * 2));
+  await page.keyboard.type(text);
+  await expect(page.locator("#save-status")).toHaveText("Opgeslagen in je voortgang.");
+  await expect(page.locator("#res-guidance")).toContainText("één keer helemaal opnieuw");
+  await expect(page.locator("#guided-continue")).toBeHidden();
+  release();
+  await expect(page.locator("#guided-continue")).toBeVisible();
+  await expect(page.locator("#res-guidance-title")).toHaveText("Weer net niet");
+  await expect(page.getByRole("img", { name: "1 van 5 sterren" })).toBeVisible();
+  await page.goto("/voortgang/");
+  await expect(page.getByRole("list", { name: "Mijn recente oefeningen" }).locator("li")).toHaveCount(2);
+});
+
+test("gast: leesfout in browseropslag wordt in het resultaat gemeld en de herkansing blijft werken", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const data = new Map();
+    window.__breakRead = false;
+    const fake = {
+      getItem: (key) => {
+        if (window.__breakRead) throw new Error("leesfout");
+        return data.has(key) ? data.get(key) : null;
+      },
+      setItem: (key, value) => data.set(key, String(value)),
+      removeItem: (key) => data.delete(key),
+    };
+    Object.defineProperty(window, "sessionStorage", { get: () => fake });
+  });
+  await page.goto("/oefening/start-1-1/");
+  await page.locator("#exercise[data-ready='true']").waitFor();
+  await expect(page.locator("#guided-storage")).toContainText("onthoudt de typgeit alleen in dit tabblad");
+  await completeCurrent(page, { sloppy: true });
+  await expect(page.locator("#res-guidance")).toContainText("één keer helemaal opnieuw");
+  await page.evaluate(() => (window.__breakRead = true));
+  await page.locator("#again").click();
+  const text = await page.locator("#exercise").getAttribute("data-text");
+  await page.keyboard.type("x".repeat(text.length * 2));
+  await page.keyboard.type(text);
+  await expect(page.locator("#res-guidance-title")).toHaveText("Weer net niet");
+  await expect(page.locator("#res-guidance-text")).toContainText("geen tijdelijke opslag");
+  await expect(page.locator("#guided-continue")).toBeVisible();
+});
+
+test("gast: een open herkansing wordt op de route en bij latere stappen aangeraden, zonder slot", async ({
+  page,
+}) => {
+  await page.goto("/oefening/start-1-1/");
+  await page.locator("#exercise[data-ready='true']").waitFor();
+  await completeCurrent(page, { sloppy: true });
+  await expect(page.locator("#res-guidance")).toContainText("één keer helemaal opnieuw");
+  await page.goto("/oefening/start-1-2/");
+  await page.locator("#exercise[data-ready='true']").waitFor();
+  await expect(page.locator("#guided-earlier")).toContainText("Eerst nog even opnieuw proberen");
+  await expect(page.getByRole("button", { name: "Start de oefening" })).toBeEnabled();
+  await page.goto("/");
+  await expect(page.locator("#guest-guidance")).toContainText("herkansing open");
+  await expect(page.locator(".step-state.needs").first()).toHaveText("nog oefenen");
+});
+
+test("tempo: referentie ligt vast bij het laden, ook als een ander tabblad eerst opslaat", async ({
+  context,
+}) => {
+  await context.addInitScript(() => {
+    window.__skew = 0;
+    const original = performance.now.bind(performance);
+    performance.now = () => original() + window.__skew;
+  });
+  const first = await context.newPage();
+  await login(first, "e2e-tabs@example.com");
+  async function run(tab, skew) {
+    const text = await tab.locator("#exercise").getAttribute("data-text");
+    await tab.getByRole("button", { name: /Start de oefening|Nog een keer/ }).click();
+    await tab.keyboard.type(text.slice(0, 1));
+    await tab.evaluate((extra) => (window.__skew += extra), skew);
+    await tab.keyboard.type(text.slice(1));
+    await expect(tab.locator("#save-status")).toHaveText("Opgeslagen in je voortgang.");
+  }
+  await first.goto("/oefening/lang-1/");
+  await first.locator("#exercise[data-ready='true']").waitFor();
+  await run(first, 60000);
+  const start = await first.locator("#res-tempo-text").textContent();
+  const reference = /(\d+) woorden/.exec(start)[1];
+
+  const tabA = await context.newPage();
+  await tabA.goto("/oefening/lang-1/");
+  await tabA.locator("#exercise[data-ready='true']").waitFor();
+  await expect(tabA.locator("#tempo-intro-text")).toContainText(`${reference} woorden`);
+  const tabB = await context.newPage();
+  await tabB.goto("/oefening/lang-1/");
+  await tabB.locator("#exercise[data-ready='true']").waitFor();
+  await run(tabB, 22000);
+  await run(tabA, 40000);
+  await expect(tabA.locator("#res-tempo-text")).toContainText(`Vorige keer ${reference}`);
+  await expect(tabA.locator("#tempo-intro-text")).toContainText("probeer");
+  await run(tabA, 30000);
+  await expect(tabA.locator("#res-tempo-text")).not.toContainText(`Vorige keer ${reference}`);
 });

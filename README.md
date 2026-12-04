@@ -31,15 +31,35 @@ Een Nederlandstalig typeoefenprototype met geitenthema, gericht op kinderen van 
   Inhoud: `apps/course/content_route.py`, `curriculum.py` (module 1), `keyboard.py`.
 - **Herhalen** (`/herhalen/`): 18 herhaalteksten (3 per module, cumulatieve toetsen) en 6 langere
   Nederlandse teksten (ruim 300 tekens, grappige onderwerpen). Onbeperkt herhaalbaar; geen kalender,
-  streak, scorepoort of minimumtempo. Herhaalpogingen tellen **niet** mee voor de route. Inhoud:
+  streak of minimumtempo. Herhaalpogingen tellen **niet** mee voor de route en blokkeren niets.
+  Inhoud:
   `apps/course/content_repeat.py`. Woordenlijst voor de inhoudscontrole: `lexicon.py`
   (handmatig gelezen, geen bewijs van semantische kwaliteit).
 - **Voortgang**: "x van 136 geoefend" (en per module) telt unieke routestappen uit bewaarde
   resultaten van ingelogde, bevestigde gebruikers. Duplicaten, losse proefoefeningen en herhaalteksten
-  vullen de teller niet; de volgende suggestie is de eerste nog niet geoefende stap. Gasten worden niet
-  gevolgd en zien dat niets wordt bewaard. Geoefend betekent niet beheerst. Module 1 blijft "x van 24".
+  vullen de teller niet. Gasten worden niet gevolgd op de server. Geoefend betekent niet beheerst
+  en ook niet "doel gehaald" (zie hieronder). Module 1 blijft "x van 24".
+- **Begeleide voortgang** (spec `specs/004-begeleide-voortgang`, vervangt de eerdere "nooit een
+  poort"-regel voor routestappen): een routestap haalt het **voorlopige** oefendoel bij minstens
+  **90% goede toetsen, ongerond** (89,5% haalt het niet; de sterren blijven op afgeronde
+  nauwkeurigheid). De 90% is een redactionele keuze, geen wetenschappelijk bewezen norm. Een eerste
+  lage poging vraagt **één** volledige herkansing; na een tweede lage poging kiest het kind zelf
+  "Toch verder, later oefenen". Die keuze telt als *nog oefenen*, niet als gehaald; een latere
+  geslaagde herhaling verandert dat. Voor een ingelogd kind staat een open herkansing ook bij directe
+  URL's naar latere route-stappen in de weg (de server stuurt terug naar de stap); herhaalplek,
+  eindteksten, de stap zelf en overzichtspagina's blijven open en nooit-bezochte modules zijn niet
+  vergrendeld. Eerdere pogingen zonder doelstatus (`goal_version` 0) tellen als *geoefend* en
+  blokkeren nooit. Home en Mijn voortgang tonen geoefend, doel gehaald en nog oefenen met links.
+  Gasten krijgen hetzelfde gedrag per tabblad via `sessionStorage` (alleen aantallen, geen tekst;
+  bij geblokkeerde opslag meldt de pagina dat); dit is didactische begeleiding, geen beveiliging.
+  Elke afgeronde poging krijgt een willekeurig `attempt_id`; opnieuw opslaan van dezelfde poging
+  maakt geen tweede poging.
+- **Persoonlijk tempo** (alleen de zes lange teksten, los van sterren en poorten): tekens/5 per
+  actieve minuut op hele getallen afgerond, alleen voor pogingen met minstens 90% goede toetsen,
+  150 tekens en 20 seconden actieve tijd. De eerste geschikte poging is het startpunt; daarna is de
+  uitnodiging "vorig tempo + 1" op dezelfde tekst. Gasten zien alleen het gemeten tempo.
 - De zes oorspronkelijke proefoefeningen blijven apart bereikbaar (zelfde URL's en resultaten).
-- Oefenen zonder account (niets wordt bewaard), met directe toetsfeedback, foutcorrectie
+- Oefenen zonder account (alleen tijdelijke herkansingshulp in het tabblad), met directe toetsfeedback, foutcorrectie
   (foute toets blijft op dezelfde plek staan), pauze (`Esc`/knop/tabwissel; pauzetijd telt niet mee),
   opnieuw proberen en een rustig resultaat (nauwkeurigheid, oefentijd, geen diploma).
 - Account met e-mail + wachtwoord (django-allauth), verplichte e-mailverificatie, wachtwoordherstel,
@@ -143,8 +163,10 @@ een netwerkkoppeling, geen extra service); het netwerk moet bestaan (`docker net
 
 Configuratiecontrole: `deploy/compose.sh run --rm --no-deps typgeit python manage.py typgeit_check`
 (Django `check --deploy`, migratiestatus, SQLite-versie). Health: `/healthz` (zonder redirect), maar
-alleen met een toegestane `Host`. Update: `git pull && deploy/compose.sh up -d --build`; migraties
-draaien bij start en het volume `typgeit-data` blijft. Gebruik **nooit** `down -v` zonder back-up.
+alleen met een toegestane `Host`. Update: maak eerst een back-up (`deploy/backup.sh`, zie hieronder),
+daarna `git pull && deploy/compose.sh up -d --build`; migraties (`0002_guided_progress` en
+`0003_tempo_reference`, die kolommen en een tabel toevoegen en oude meetgegevens behouden) draaien bij start en het
+volume `typgeit-data` blijft. Gebruik **nooit** `down -v` zonder back-up.
 
 ### Back-up en herstel (SQLite)
 
@@ -167,9 +189,15 @@ Back-ups bevatten e-mailadressen en wachtwoordhashes. Bewaartermijnen en off-hos
 nog niet bepaald. SQLite met één gunicorn-worker past bij kleine aantallen gebruikers; er is geen
 belastingtest gedaan.
 
-## Validatie (2026-11-29, ontwikkelmachine)
+## Validatie (ontwikkelmachine)
 
-- Django 64+ tests, JS 10, Playwright 14 (desktop, mobiel, reduced motion), ruff check/format.
+- Begeleide voortgang (2026-12-04): Django 92 tests, JS 17, Playwright 22 (desktop, mobiel, reduced
+  motion), ruff check/format, `makemigrations --check` schoon. Ook de productiecontainer is
+  gebouwd en op een afzonderlijk testvolume vanaf het oude schema bijgewerkt: behoud van
+  resultaten/sterren, herkansing/keuze, dubbele opslag, proxyheaders/statische bestanden,
+  herstart en consistente SQLite-back-up gecontroleerd. De thuisserver is niet bijgewerkt
+  en er is geen formele kindvalidatie; de 90% en het tempo zijn voorlopige redactionele keuzes.
+- Basis (2026-11-29): Django 64+ tests, JS 10, Playwright 14, ruff check/format.
 - Docker (29.8.2) echt gebouwd en gedraaid met eigen project/volume op `127.0.0.1:18063`: migraties,
   `manage.py check --deploy` (geen problemen), `/healthz` 200, statische bestanden 200, met
   `Host` + `X-Forwarded-Proto: https` geen redirectlus (zonder die header 301 naar https, onbekende

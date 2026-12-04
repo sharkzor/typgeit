@@ -33,7 +33,7 @@
       <p class="section-intro">Deze teksten zijn langer (ongeveer 300 tekens). Pauzeer zo vaak als je wilt. Ze gebruiken hoofdletters, leestekens en cijfers; doe ze gerust pas als je de route kent.</p>
       <ol class="step-list practice-list">
         {% for item in finals %}
-          <li><a href="{% url 'exercise' item.practice.slug %}"><span class="step-title">{{ item.practice.title }}</span><span class="step-state">{{ item.length }} tekens{% if item.count %} · {{ item.count }}× geoefend{% endif %}</span></a></li>
+          <li><a href="{% url 'exercise' item.practice.slug %}"><span class="step-title">{{ item.practice.title }}</span><span class="step-state">{{ item.length }} tekens{% if item.count %} · {{ item.count }}× geoefend{% endif %}{% if item.tempo %} · laatste tempo {{ item.tempo }} woorden per minuut{% endif %}</span></a></li>
         {% endfor %}
       </ol>
     </details>

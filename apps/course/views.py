@@ -1,20 +1,24 @@
 import json
 import logging
+import uuid
 
 from allauth.account.utils import has_verified_email
 from django.contrib import messages
 from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required
-from django.db import connection
+from django.db import IntegrityError, connection, transaction
 from django.db.models import Count, Max
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from . import guidance
 from .curriculum import KEY_FINGERS, SHIFT_HELP, finger_help
 from .exercises import EXERCISES, next_exercise
+from .guidance import STATE_LABELS
 from .keyboard import key_map, keyboard_for
-from .models import Attempt
+from .models import Attempt, RouteAdvance
 from .ratings import STAR_THRESHOLDS
 from .route import (
     FINAL_TEXTS,
@@ -25,6 +29,7 @@ from .route import (
     PRACTICE_BY_SLUG,
     REPEATS_BY_MODULE,
     ROUTE_INDEX,
+    STEP_BY_SLUG,
     STEPS,
     Practice,
     Step,
@@ -49,14 +54,58 @@ def _can_save(user):
     return user.is_authenticated and has_verified_email(user)
 
 
+def _step_states(user, slugs=None):
+    """Afgeleide staat per routestap voor een ingelogde gebruiker (zie guidance.step_state)."""
+    wanted = ROUTE_INDEX if slugs is None else slugs
+    attempts = Attempt.objects.filter(user=user, exercise_slug__in=wanted).values_list(
+        "exercise_slug", "goal_version", "correct_keystrokes", "error_keystrokes"
+    )
+    rows = {}
+    for slug, version, correct, errors in attempts:
+        rows.setdefault(slug, []).append((version, correct, errors))
+    advanced = set(
+        RouteAdvance.objects.filter(user=user, exercise_slug__in=wanted).values_list(
+            "exercise_slug", flat=True
+        )
+    )
+    return {
+        slug: guidance.step_state(rows.get(slug, []), slug in advanced)
+        for slug in set(rows) | advanced
+    }
+
+
 def _route_state(user):
     """Alleen voor een ingelogde gebruiker; gasten krijgen geen bewaarde voortgang."""
     if not user.is_authenticated:
         return None
-    slugs = Attempt.objects.filter(user=user, exercise_slug__in=ROUTE_INDEX).values_list(
-        "exercise_slug", flat=True
-    )
-    return route_progress(set(slugs))
+    states = _step_states(user)
+    return route_progress(set(states), states)
+
+
+def _blocking_step(user, step):
+    """Eerste eerdere routestap met een openstaande herkansing; die blokkeert latere stappen."""
+    if not user.is_authenticated:
+        return None
+    states = _step_states(user, {s.slug for s in STEPS[: ROUTE_INDEX[step.slug]]})
+    for earlier in STEPS[: ROUTE_INDEX[step.slug]]:
+        info = states.get(earlier.slug)
+        if info and info["state"] in guidance.GATING_STATES:
+            return earlier
+    return None
+
+
+def _tempo_snapshot(user, slug):
+    """Laatste geschikte poging op dezelfde tekst: {"id", "wpm"} of None."""
+    for attempt in Attempt.objects.filter(user=user, exercise_slug=slug).order_by("-id"):
+        wpm = attempt.tempo_wpm
+        if wpm is not None:
+            return {"id": attempt.id, "wpm": wpm}
+    return None
+
+
+def _tempo_reference(user, slug):
+    snapshot = _tempo_snapshot(user, slug)
+    return snapshot["wpm"] if snapshot else None
 
 
 def _practice_counts(user):
@@ -98,6 +147,10 @@ def home(request):
                             {
                                 "step": step,
                                 "done": state is not None and step.slug in state["done"],
+                                "status": state["states"].get(step.slug) if state else None,
+                                "label": STATE_LABELS.get(state["states"].get(step.slug))
+                                if state
+                                else None,
                                 "is_next": state is not None and state["next"] is step,
                             }
                             for step in moment.steps
@@ -183,7 +236,24 @@ def exercise_detail(request, slug):
         "step": None,
         "practice": None,
     }
+    config = {
+        **guidance.public_rules(),
+        "guided": False,
+        "tempo": False,
+        "tempoReference": None,
+        "initial": None,
+        "advanceUrl": None,
+        "continueUrl": None,
+    }
     if isinstance(exercise, Step):
+        blocking = _blocking_step(request.user, exercise)
+        if blocking is not None:
+            messages.info(
+                request,
+                f"Eerst nog even de opdracht ‘{blocking.title}’ opnieuw proberen. "
+                "Daarna kun je verder. Stoppen, herhalen en losse oefeningen mogen altijd.",
+            )
+            return redirect("exercise", slug=blocking.slug)
         moment = moment_of(exercise)
         following = step_after(exercise)
         last_in_moment = exercise.position == len(moment.steps)
@@ -205,6 +275,23 @@ def exercise_detail(request, slug):
             plain_note=uses_plain_text_note(exercise),
             **_finger_context(exercise, known, new),
         )
+        forward = context["next_exercise"] or context["next_moment_step"]
+        initial = {"state": "none", "lows": 0, "seq": 0, "forward": True}
+        if context["can_save"]:
+            initial = _step_states(request.user, {slug}).get(slug) or initial
+        config.update(
+            guided=True,
+            initial=initial,
+            advanceUrl=reverse("advance_step", args=[slug]),
+            continueUrl=reverse("exercise", args=[forward.slug]) if forward else reverse("home"),
+            earlierSteps=[]
+            if context["can_save"]
+            else [
+                {"slug": s.slug, "title": s.title, "url": reverse("exercise", args=[s.slug])}
+                for s in STEPS[: ROUTE_INDEX[slug]]
+            ],
+        )
+        context["guided_state"] = initial
     elif isinstance(exercise, Practice):
         known = keys_through_module(exercise.module) if exercise.kind == "repeat" else None
         if known is None:
@@ -216,6 +303,13 @@ def exercise_detail(request, slug):
             suggestion=state["next"] if state else None,
             **_finger_context(exercise, known, []),
         )
+        if exercise.kind == "final":
+            config["tempo"] = True
+            if context["can_save"]:
+                snapshot = _tempo_snapshot(request.user, slug)
+                context["tempo_reference"] = snapshot["wpm"] if snapshot else None
+                config["tempoReference"] = snapshot
+    context["guided_config"] = config
     return render(request, "course/exercise.html", context)
 
 
@@ -233,8 +327,17 @@ def practice_hub(request):
                 ],
             }
         )
+    can_save = _can_save(request.user)
     finals = [
-        {"practice": p, "count": counts.get(p.slug), "length": len(p.text)} for p in FINAL_TEXTS
+        {
+            "practice": p,
+            "count": counts.get(p.slug),
+            "length": len(p.text),
+            "tempo": _tempo_reference(request.user, p.slug)
+            if can_save and counts.get(p.slug)
+            else None,
+        }
+        for p in FINAL_TEXTS
     ]
     state = _route_state(request.user)
     return render(
@@ -251,10 +354,11 @@ def _parse_result(request, exercise):
         data = json.loads(request.body)
     except (ValueError, UnicodeDecodeError) as exc:
         raise ValueError("Ongeldige JSON") from exc
-    if not isinstance(data, dict) or set(data) != {"active_ms", "correct", "errors"}:
-        raise ValueError("Onverwachte velden")
+    required = {"active_ms", "correct", "errors", "attempt_id"}
+    if not isinstance(data, dict) or not required <= set(data) <= required | {"reference_id"}:
+        raise ValueError("Onverwachte velden. Vernieuw de pagina en probeer opnieuw.")
     values = {}
-    for key in data:
+    for key in ("active_ms", "correct", "errors"):
         value = data[key]
         if isinstance(value, bool) or not isinstance(value, int):
             raise ValueError(f"{key} moet een geheel getal zijn")
@@ -265,7 +369,64 @@ def _parse_result(request, exercise):
         raise ValueError("Oefening is niet afgerond")
     if not 0 <= values["errors"] <= MAX_ERRORS:
         raise ValueError("Ongeldig aantal fouten")
+    raw_id = data["attempt_id"]
+    try:
+        values["attempt_id"] = uuid.UUID(raw_id)
+        if not isinstance(raw_id, str) or str(values["attempt_id"]) != raw_id:
+            raise ValueError
+    except (ValueError, AttributeError, TypeError) as exc:
+        raise ValueError("Ongeldig poging-id") from exc
+    reference_id = data.get("reference_id")
+    if reference_id is not None and (
+        isinstance(reference_id, bool) or not isinstance(reference_id, int)
+    ):
+        raise ValueError("Ongeldige tempo-referentie")
+    values["reference_id"] = reference_id
     return values
+
+
+def _reference_wpm(user, exercise, reference_id):
+    """Tempo van de door de pagina genoemde referentiepoging; alleen eigen, geschikte pogingen."""
+    if reference_id is None:
+        return None
+    is_final = isinstance(exercise, Practice) and exercise.kind == "final"
+    reference = (
+        Attempt.objects.filter(pk=reference_id, user=user, exercise_slug=exercise.slug).first()
+        if is_final
+        else None
+    )
+    wpm = reference.tempo_wpm if reference else None
+    if wpm is None:
+        raise ValueError("Ongeldige tempo-referentie")
+    return wpm
+
+
+def _guidance_payload(user, exercise):
+    if not isinstance(exercise, Step):
+        return None
+    return _step_states(user, {exercise.slug}).get(exercise.slug) or guidance.step_state([])
+
+
+def _result_payload(user, attempt, exercise, duplicate):
+    tempo = None
+    next_reference = None
+    if isinstance(exercise, Practice) and exercise.kind == "final":
+        next_reference = _tempo_snapshot(user, exercise.slug)
+        tempo = guidance.tempo_outcome(
+            attempt.correct_keystrokes,
+            attempt.error_keystrokes,
+            attempt.target_length,
+            attempt.active_ms,
+            attempt.tempo_reference_wpm,
+        )
+    return {
+        "saved": True,
+        "duplicate": duplicate,
+        "goal_met": attempt.goal_met,
+        "guidance": _guidance_payload(user, exercise),
+        "tempo": tempo,
+        "tempo_reference": next_reference,
+    }
 
 
 @require_POST
@@ -282,15 +443,65 @@ def save_result(request, slug):
         values = _parse_result(request, exercise)
     except ValueError as exc:
         return JsonResponse({"saved": False, "error": str(exc)}, status=400)
-    Attempt.objects.create(
-        user=request.user,
-        exercise_slug=exercise.slug,
-        active_ms=values["active_ms"],
-        correct_keystrokes=values["correct"],
-        error_keystrokes=values["errors"],
-        target_length=len(exercise.text),
-    )
-    return JsonResponse({"saved": True}, status=201)
+    attempt = Attempt.objects.filter(user=request.user, attempt_id=values["attempt_id"]).first()
+    duplicate = attempt is not None
+    if attempt is None:
+        try:
+            reference_wpm = _reference_wpm(request.user, exercise, values["reference_id"])
+        except ValueError as exc:
+            return JsonResponse({"saved": False, "error": str(exc)}, status=400)
+        try:
+            with transaction.atomic():
+                attempt = Attempt.objects.create(
+                    user=request.user,
+                    exercise_slug=exercise.slug,
+                    active_ms=values["active_ms"],
+                    correct_keystrokes=values["correct"],
+                    error_keystrokes=values["errors"],
+                    target_length=len(exercise.text),
+                    attempt_id=values["attempt_id"],
+                    goal_version=guidance.GOAL_VERSION,
+                    tempo_reference_wpm=reference_wpm,
+                )
+        except IntegrityError:
+            attempt = Attempt.objects.get(user=request.user, attempt_id=values["attempt_id"])
+            duplicate = True
+    if duplicate and (
+        attempt.exercise_slug != exercise.slug
+        or (attempt.active_ms, attempt.correct_keystrokes, attempt.error_keystrokes)
+        != (values["active_ms"], values["correct"], values["errors"])
+    ):
+        return JsonResponse(
+            {"saved": False, "error": "Dit poging-id hoort bij een andere poging."}, status=409
+        )
+    payload = _result_payload(request.user, attempt, exercise, duplicate)
+    return JsonResponse(payload, status=200 if duplicate else 201)
+
+
+@require_POST
+def advance_step(request, slug):
+    step = STEP_BY_SLUG.get(slug)
+    if step is None:
+        return JsonResponse({"saved": False, "error": "Onbekende routeopdracht."}, status=404)
+    if not _can_save(request.user):
+        return JsonResponse(
+            {"saved": False, "error": "Meld je aan met een bevestigd e-mailadres om op te slaan."},
+            status=403,
+        )
+    info = _guidance_payload(request.user, step)
+    if info["state"] == "choice":
+        RouteAdvance.objects.get_or_create(user=request.user, exercise_slug=slug)
+        info = _guidance_payload(request.user, step)
+    elif info["state"] not in guidance.PASSED_STATES:
+        return JsonResponse(
+            {
+                "saved": False,
+                "error": "Probeer deze opdracht eerst nog één keer helemaal opnieuw.",
+                "guidance": info,
+            },
+            status=409,
+        )
+    return JsonResponse({"saved": True, "guidance": info})
 
 
 @login_required
@@ -311,8 +522,11 @@ def progress(request):
             for p in PRACTICE
         }
     )
+    final_slugs = {p.slug for p in FINAL_TEXTS}
     for attempt in attempts:
         attempt.title = titles.get(attempt.exercise_slug, attempt.exercise_slug)
+        attempt.is_route = attempt.exercise_slug in ROUTE_INDEX
+        attempt.tempo = attempt.tempo_wpm if attempt.exercise_slug in final_slugs else None
     total = Attempt.objects.filter(user=request.user).count()
     return render(
         request,

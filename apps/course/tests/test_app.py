@@ -1,6 +1,7 @@
 import json
 import re
 import smtplib
+import uuid
 from pathlib import Path
 
 from allauth.account.models import EmailAddress
@@ -39,6 +40,8 @@ def good_payload(slug=SLUG, **overrides):
 
 
 def post_result(client, payload, slug=SLUG):
+    if isinstance(payload, dict) and "attempt_id" not in payload and "active_ms" in payload:
+        payload = {**payload, "attempt_id": str(uuid.uuid4())}
     body = payload if isinstance(payload, str | bytes) else json.dumps(payload)
     return client.post(
         reverse("save_result", args=[slug]), data=body, content_type="application/json"

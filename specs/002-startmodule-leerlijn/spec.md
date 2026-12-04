@@ -6,6 +6,10 @@
 sonnet 5.5." Opdracht: cursusopbouw vastleggen, een complete startmodule bouwen
 en een kleine gebruiksproef voorbereiden. De goedgekeurde vormgeving behouden.
 
+> **Aanvulling (spec 004):** de regel dat een score of tijd nooit een volgende opdracht blokkeert is voor
+> routestappen begrensd aangepast door `specs/004-begeleide-voortgang`: één verplichte herkansing na een eerste
+> lage poging, daarna een bewuste keuze van het kind. Herhaalplek, eindteksten en stoppen blijven vrij.
+
 ## User Scenarios & Testing
 
 ### User Story 1 - Begrijpen en beginnen (Priority: P1)

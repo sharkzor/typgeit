@@ -26,19 +26,28 @@
 <section id="oefenroute" class="lesson-section module-section" aria-labelledby="route-title">
   <div class="section-heading">
     <div><p class="eyebrow">Oefenroute · {{ modules|length }} modules · {{ total_steps }} korte opdrachten</p><h2 id="route-title">Van thuisrij tot hele zinnen</h2>
-      <p class="section-intro">Zes modules met kleine oefenmomenten van elk vier opdrachten: opwarmen, iets nieuws, een mix en een toepassing. Je leert steeds een paar toetsen en herhaalt wat je al kent. Verdeel de momenten gerust over verschillende dagen. Je mag altijd stoppen, herhalen of doorgaan. Deze volgorde en omvang zijn een redactionele keuze en nog niet getoetst met kinderen.</p></div>
+      <p class="section-intro">Zes modules met kleine oefenmomenten van elk vier opdrachten: opwarmen, iets nieuws, een mix en een toepassing. Je leert steeds een paar toetsen en herhaalt wat je al kent. Verdeel de momenten gerust over verschillende dagen. Je mag altijd stoppen of herhalen. Een route-opdracht met minstens 90% goede toetsen is een gehaald oefendoel; blijf je er onder, dan oefen je die opdracht één keer opnieuw en kies je daarna zelf of je verder gaat. Deze volgorde, omvang en dit doel zijn redactionele keuzes en nog niet getoetst met kinderen.</p></div>
   </div>
   {% if state %}
     <div class="module-status card" role="status">
       {% if state.all_done %}
         <p><strong>Oefenroute geoefend!</strong> Je hebt alle {{ state.total }} opdrachten bewaard. Dat betekent dat je hebt geoefend, niet dat je al blind kunt typen. Herhalen mag altijd.</p>
       {% else %}
-        <p><strong>{{ state.count }} van {{ state.total }} opdrachten geoefend.</strong> {% if state.count %}Volgende stap: <a href="{% url 'exercise' state.next.slug %}">{{ state.next.title }}</a>.{% else %}Begin bij opdracht 1 of kies zelf.{% endif %}</p>
+        <p><strong>{{ state.count }} van {{ state.total }} opdrachten geoefend.</strong> {% if state.count %}{% if state.next_state == "retry" or state.next_state == "choice" %}Eerst nog even opnieuw proberen: {% else %}Volgende stap: {% endif %}<a href="{% url 'exercise' state.next.slug %}">{{ state.next.title }}</a>.{% else %}Begin bij opdracht 1 of kies zelf.{% endif %}</p>
         {% if state.warmup %}<p class="module-warmup">Een tijdje weggeweest? Even opwarmen kan met <a href="{% url 'exercise' state.warmup.slug %}">{{ state.warmup.title }}</a>{% if state.review %} of herhaal een tekst uit <a href="{% url 'exercise' state.review.slug %}">module {{ state.review.module }}</a>{% endif %}.</p>{% endif %}
+      {% endif %}
+      {% if state.count %}
+        <p>Geoefend is niet hetzelfde als doel gehaald (minstens 90% goede toetsen, een voorlopig oefendoel). <strong>{{ state.met_count }}</strong> opdrachten met doel gehaald{% if state.needs %}, <strong>{{ state.needs|length }}</strong> nog oefenen{% endif %}.</p>
+        {% if state.needs %}
+          <details class="finger-details"><summary>Nog oefenen ({{ state.needs|length }})</summary>
+            <ul>{% for item in state.needs %}<li><a href="{% url 'exercise' item.step.slug %}">{{ item.step.title }}</a> · module {{ item.step.module }}, moment {{ item.step.moment }}</li>{% endfor %}</ul>
+          </details>
+        {% endif %}
       {% endif %}
     </div>
   {% else %}
-    <p class="module-status card guest-note">Je kunt alles zonder account doen. Zonder account onthoudt de typgeit niet welke opdrachten je al deed. <a href="{% url 'account_signup' %}">Maak een account</a> als je een volgende keer verder wilt waar je gebleven was.</p>
+    <p class="module-status card guest-note">Je kunt alles zonder account doen. Zonder account onthoudt de typgeit niet welke opdrachten je al deed; alleen dit tabblad onthoudt tijdelijk een open herkansing. <a href="{% url 'account_signup' %}">Maak een account</a> als je een volgende keer verder wilt waar je gebleven was.</p>
+    <p id="guest-guidance" class="guided-card" role="status" hidden></p>
   {% endif %}
   <div class="module-list">
   {% for entry in modules %}
@@ -49,6 +58,7 @@
         <span class="module-count">{% if entry.info %}{{ entry.info.count }} van {{ entry.info.total }}{% else %}{{ entry.moments|length }} momenten{% endif %}</span>
       </summary>
       <p class="section-intro">{{ entry.module.intro }}</p>
+      {% if entry.info and entry.info.count %}<p class="module-goal-line">Doel gehaald: {{ entry.info.met }} · nog oefenen: {{ entry.info.needs }}</p>{% endif %}
       <ol class="moment-grid">
         {% for m in entry.moments %}
           <li class="moment-card lesson-tone-{{ forloop.counter }}">
@@ -57,7 +67,7 @@
             <p class="lesson-goal">{{ m.moment.intro }}</p>
             <ol class="step-list">
               {% for s in m.steps %}
-                <li><a href="{% url 'exercise' s.step.slug %}"{% if s.is_next %} aria-current="step"{% endif %}><span class="step-title">{{ s.step.position }}. {{ s.step.title }}</span>{% if s.done %}<span class="step-state practiced">geoefend</span>{% elif s.is_next %}<span class="step-state next">hier verder</span>{% endif %}</a></li>
+                <li><a href="{% url 'exercise' s.step.slug %}"{% if s.is_next %} aria-current="step"{% endif %}><span class="step-title">{{ s.step.position }}. {{ s.step.title }}</span><span class="step-states">{% if s.status == "met" %}<span class="step-state goal">doel gehaald</span>{% elif s.label == "nog oefenen" %}<span class="step-state needs">nog oefenen</span>{% elif s.done %}<span class="step-state practiced">geoefend</span>{% endif %}{% if s.is_next %}<span class="step-state next">hier verder</span>{% endif %}</span></a></li>
               {% endfor %}
             </ol>
           </li>
@@ -97,3 +107,4 @@
 </section>
 <aside class="gentle-note"><span aria-hidden="true">✦</span><p><strong>Oefening baart geit.</strong> Een foutje hoort erbij. Je mag altijd pauzeren of nog eens proberen.</p></aside>
 {% endblock %}
+{% block scripts %}{% if not state %}{% load static %}<script type="module" src="{% static 'js/guest-home.js' %}"></script>{% endif %}{% endblock %}

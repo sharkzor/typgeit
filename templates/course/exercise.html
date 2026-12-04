@@ -6,8 +6,9 @@
 {% elif practice %}<p class="breadcrumb"><a href="{% url 'practice' %}">← Herhaalplek</a><span>{% if practice.kind == "repeat" %}Module {{ practice.module }}{% else %}Langere tekst{% endif %}</span></p>
 {% else %}<p class="breadcrumb"><a href="{% url 'home' %}">← Alle oefeningen</a><span>Op jouw tempo</span></p>{% endif %}
 <div id="exercise" data-text="{{ exercise.text }}" data-save-url="{% url 'save_result' exercise.slug %}"
-     data-can-save="{{ can_save|yesno:'true,false' }}" data-csrf="{{ csrf_token }}">
-  {{ star_thresholds|json_script:"star-thresholds" }}
+     data-can-save="{{ can_save|yesno:'true,false' }}" data-csrf="{{ csrf_token }}" data-slug="{{ exercise.slug }}">
+  <p id="background-save" class="alert alert-error" role="alert" hidden><span id="background-save-text"></span> <button id="background-retry" type="button" class="btn btn-quiet">Opnieuw opslaan</button></p>  {{ star_thresholds|json_script:"star-thresholds" }}
+  {{ guided_config|json_script:"guided-config" }}
   {% if step or practice %}{{ finger_map|json_script:"finger-map" }}{{ kb_map|json_script:"kb-map" }}{% endif %}
   <p class="eyebrow">{% if step %}Module {{ module.number }} · moment {{ moment.number }} · {{ moment.title }}{% elif practice %}Herhalen · {% if practice.kind == "repeat" %}module {{ practice.module }}{% else %}langere tekst{% endif %}{% else %}Een klein type-avontuur{% endif %}</p>
   <h1>{{ exercise.title }}</h1>
@@ -18,6 +19,26 @@
     <h2 id="intro-title" class="!mt-0">Zo gaan we oefenen</h2>
     <p class="intro-goal">{{ exercise.goal }}</p>
     <p>{{ exercise.explanation }}</p>
+    {% if step %}
+      <div id="guided-intro" class="guided-card">
+        <h3>Jouw oefendoel</h3>
+        <p>Probeer minstens <strong>{{ guided_config.goalPercent }}% goede toetsen</strong>. Hoe snel je typt maakt hier niet uit. Lukt dat niet? Dan doe je deze opdracht nog <strong>één keer</strong> helemaal opnieuw. Daarna mag je zelf kiezen om verder te gaan.</p>
+        <p class="guided-small">Dit is een voorlopig oefendoel van de typgeit, geen bewijs dat je iets al kunt. Sterren zijn een aparte beloning.</p>
+        <p id="guided-state" class="guided-state" role="status"></p>
+        <p id="guided-earlier" class="guided-state" hidden></p>
+        <p id="guided-storage" class="guided-small" hidden></p>
+        <p id="guided-intro-actions" hidden><button id="guided-continue-intro" type="button" class="btn btn-quiet">Toch verder, later oefenen</button></p>
+      </div>
+    {% endif %}
+    {% if practice and practice.kind == "final" %}
+      <div class="guided-card tempo-card" id="tempo-intro">
+        <h3>Persoonlijk tempo (los van sterren)</h3>
+        {% if can_save %}
+          <p id="tempo-intro-text">{% if tempo_reference %}Je vorige tempo op deze tekst: <strong>{{ tempo_reference }} woorden per minuut</strong>. Een uitnodiging voor nu: probeer <strong>{{ tempo_reference|add:1 }}</strong>, zonder dat je nauwkeurigheid daaronder lijdt.{% else %}Doe een rustige, nauwkeurige poging: dan meten we je persoonlijke startpunt op deze tekst.{% endif %}</p>
+        {% else %}<p>Zonder account laten we alleen zien hoe snel deze poging was. Er is geen eerder tempo om mee te vergelijken.</p>{% endif %}
+        <p class="guided-small">Alleen een poging met minstens {{ guided_config.tempoMinAccuracy }}% goede toetsen, {{ guided_config.tempoMinChars }} tekens en 20 seconden typtijd (zonder pauzes) telt als tempometing. Het tempo is een uitnodiging, geen eis: je kunt altijd verder en je sterren veranderen er niet door.</p>
+      </div>
+    {% endif %}
     {% if step %}
       {% if step.style == "drill" %}<p class="drill-note">Dit is een vingeroefening. De reeksen zijn geen woorden, alleen toetsen om je vingers te leren kennen.</p>
       {% elif step.style == "sentence" %}{% if plain_note %}<p class="drill-note">Dit zijn gewone Nederlandse zinnen, maar nu zonder hoofdletter en punt. Die leer je later.</p>{% endif %}{% endif %}
@@ -83,9 +104,23 @@
     <p id="res-rating" class="rating-label"></p>
     <p id="res-message" class="result-message"></p>
     <p id="res-trophy-message" hidden class="trophy-message">Vijf sterren! Deze beker is voor jou.</p>
-    <p class="reward-note">Je verdient sterren door de juiste toetsen te vinden. Snelheid telt niet mee.</p>
+    <p class="reward-note">Je verdient sterren door de juiste toetsen te vinden. Snelheid telt niet mee.{% if step or practice %} Sterren bewijzen geen snelheid of beheersing.{% endif %}</p>
+    {% if step %}
+      <div id="res-guidance" class="guided-card" hidden>
+        <h3 id="res-guidance-title"></h3>
+        <p id="res-guidance-text"></p>
+        <p id="res-guidance-actions" hidden><button id="guided-continue" type="button" class="btn btn-quiet">Toch verder, later oefenen</button></p>
+      </div>
+    {% endif %}
+    {% if practice and practice.kind == "final" %}
+      <div id="res-tempo" class="guided-card tempo-card" hidden>
+        <h3>Persoonlijk tempo (los van sterren)</h3>
+        <p id="res-tempo-text"></p>
+        <p class="guided-small">Tempo = tekens gedeeld door 5, per actieve minuut. Pauzes en verkeerde toetsen tellen niet mee. Dit is geen diploma en geen vergelijking met anderen.</p>
+      </div>
+    {% endif %}
     {% if step and not next_exercise %}
-      <div class="stop-choice">
+      <div class="stop-choice" data-forward>
         <p><strong>{% if last_in_module %}Dit was de laatste opdracht van de oefenroute.{% elif module_ends %}Deze module zit erop.{% else %}Dit moment zit erop.{% endif %}</strong> Stoppen voor nu is een prima keuze. Een volgende keer, misschien op een andere dag, mag ook. Er is geen haast en geen reeks die je kunt verliezen.</p>
         {% if review_practice %}<p>Wil je eerst nog even herhalen? In de <a href="{% url 'practice' %}#module-{{ module.number }}">Herhaalplek</a> staan teksten met de letters tot en met module {{ module.number }}.</p>{% endif %}
         {% if last_in_module %}<p>Elke opdracht afronden betekent dat je hebt geoefend. Het betekent niet dat je al blind kunt typen; daar is veel meer oefening voor nodig.</p>{% endif %}
@@ -93,9 +128,9 @@
     {% endif %}
     <div class="result-actions">
       {% if step and not next_exercise %}<a class="btn" href="{% url 'home' %}#module-{{ module.number }}">Klaar voor nu</a>
-        {% if next_moment_step %}<a class="btn btn-quiet" href="{% url 'exercise' next_moment_step.slug %}">Toch verder met {% if next_moment_step.module != module.number %}module {{ next_moment_step.module }}, {% endif %}moment {{ next_moment_step.moment }} <span aria-hidden="true">→</span><span class="sr-only">: {{ next_moment_step.title }}</span></a>{% endif %}
+        {% if next_moment_step %}<a class="btn btn-quiet" data-forward href="{% url 'exercise' next_moment_step.slug %}">Toch verder met {% if next_moment_step.module != module.number %}module {{ next_moment_step.module }}, {% endif %}moment {{ next_moment_step.moment }} <span aria-hidden="true">→</span><span class="sr-only">: {{ next_moment_step.title }}</span></a>{% endif %}
       {% endif %}
-      {% if next_exercise %}<a class="btn" href="{% url 'exercise' next_exercise.slug %}">{% if step %}Volgende opdracht{% elif practice %}Andere herhaaltekst{% else %}Volgend avontuur{% endif %} <span aria-hidden="true">→</span><span class="sr-only">: {{ next_exercise.title }}</span></a>{% endif %}
+      {% if next_exercise %}<a class="btn" data-forward href="{% url 'exercise' next_exercise.slug %}">{% if step %}Volgende opdracht{% elif practice %}Andere herhaaltekst{% else %}Volgend avontuur{% endif %} <span aria-hidden="true">→</span><span class="sr-only">: {{ next_exercise.title }}</span></a>{% endif %}
       <button id="again" type="button" class="btn{% if next_exercise or step %} btn-quiet{% endif %}">Nog een keer</button>
       {% if practice and suggestion %}<a class="text-link" href="{% url 'exercise' suggestion.slug %}">Verder met de route</a>{% endif %}
       <a class="text-link" href="{% if practice %}{% url 'practice' %}{% elif step %}{% url 'home' %}#module-{{ module.number }}{% else %}{% url 'home' %}{% endif %}">{% if practice %}Herhaalplek{% elif step %}Oefenroute{% else %}Alle oefeningen{% endif %}</a>

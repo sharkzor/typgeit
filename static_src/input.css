@@ -144,6 +144,18 @@
   .step-state { flex-shrink: 0; font-size: .7rem; font-weight: 700; }
   .step-state.practiced { color: #2f6b56; }
   .step-state.next { color: #5b47a6; }
+  .step-state.goal { color: #2f6b56; }
+  .step-state.needs { color: #8b5a15; }
+  .step-states { display: inline-flex; gap: .5rem; flex-shrink: 0; }
+  .guided-card { margin: 1rem auto; max-width: 560px; padding: .9rem 1.1rem; border-radius: 16px; background: #f4f0fb; color: #4d4361; font-size: .9rem; text-align: left; }
+  .guided-card h3 { font-size: 1rem; margin-bottom: .3rem; }
+  .guided-card p + p { margin-top: .5rem; }
+  .guided-small { font-size: .75rem; color: #6b6379; }
+  .guided-state { font-weight: 650; }
+  .guided-state[data-state="error"] { color: #9b2c2c; }
+  .tempo-card { background: #eef6f2; }
+  [data-forward][hidden] { display: none !important; }
+  .module-goal-line { font-size: .8rem; color: #6b6379; margin-bottom: .5rem; }
   .roadmap { margin-top: 1rem; padding: 1.1rem 1.4rem; background: #f8f6fc; font-size: .85rem; color: #6b6379; }
   .roadmap h3 { font-size: .95rem; margin-bottom: .3rem; color: #4d4361; }
   .sample-section { margin-top: 2.8rem; }

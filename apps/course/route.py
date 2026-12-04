@@ -14,6 +14,7 @@ from .curriculum import MODULE_TITLE as MODULE1_TITLE
 from .curriculum import MOMENTS as MODULE1_MOMENTS
 from .curriculum import SPACE, Exercise, Moment, Step
 from .exercises import EXERCISES
+from .guidance import GATING_STATES, NEEDS_PRACTICE_STATES, STATE_LABELS
 
 CAPITAL_NOTE = (
     "Hoofdletters en leestekens komen later in de route; hier typ je nog gewone kleine letters."
@@ -190,20 +191,33 @@ def uses_plain_text_note(step):
     return not (set(step.text) & (set("?!.,") | set("ABCDEFGHIJKLMNOPQRSTUVWXYZ")))
 
 
-def route_progress(done_slugs):
+def route_progress(done_slugs, states=None):
     """Voortgang uit unieke bewaarde routestappen. Herhaalteksten en losse proefoefeningen
-    tellen niet mee; bezoek aan de laatste stap evenmin."""
+    tellen niet mee; bezoek aan de laatste stap evenmin.
+
+    `done_slugs` zijn de geoefende stappen (er is een poging). `states` (slug -> uitkomst van
+    guidance.step_state) bepaalt wat er is gehaald en wat nog oefenen is. Een stap met een
+    openstaande herkansing telt als geoefend maar laat de route nog niet verder gaan."""
     done = {slug for slug in done_slugs if slug in ROUTE_INDEX}
-    next_step = next((step for step in STEPS if step.slug not in done), None)
+    states = {slug: info for slug, info in (states or {}).items() if slug in ROUTE_INDEX}
+    state_of = {slug: states[slug]["state"] if slug in states else "legacy" for slug in done}
+    passed = {slug for slug in done if state_of[slug] not in GATING_STATES}
+    next_step = next((step for step in STEPS if step.slug not in passed), None)
     modules = {}
     for module in MODULES:
         slugs = {step.slug for step in module.steps}
-        count = len(slugs & done)
         modules[module.number] = {
-            "count": count,
+            "count": len(slugs & done),
             "total": len(slugs),
-            "complete": count == len(slugs),
+            "complete": len(slugs & passed) == len(slugs),
+            "met": sum(state_of[s] == "met" for s in slugs & done),
+            "needs": sum(state_of[s] in NEEDS_PRACTICE_STATES for s in slugs & done),
         }
+    needs = [
+        {"step": step, "state": state_of[step.slug], "label": STATE_LABELS[state_of[step.slug]]}
+        for step in STEPS
+        if step.slug in done and state_of[step.slug] in NEEDS_PRACTICE_STATES
+    ]
     warmup = None
     review = None
     if done and next_step is not None:
@@ -220,10 +234,14 @@ def route_progress(done_slugs):
         review = options[len(done) % len(options)]
     return {
         "done": done,
+        "states": state_of,
         "count": len(done),
+        "met_count": sum(state == "met" for state in state_of.values()),
+        "needs": needs,
         "total": len(STEPS),
         "modules": modules,
         "next": next_step,
+        "next_state": state_of.get(next_step.slug) if next_step else None,
         "all_done": next_step is None,
         "warmup": warmup,
         "review": review,

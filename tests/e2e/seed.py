@@ -2,7 +2,8 @@ from allauth.account.models import EmailAddress
 from django.contrib.auth import get_user_model
 
 User = get_user_model()
-user = User.objects.create_user(
-    username="e2e", email="e2e@example.com", password="geit-op-de-berg-42"
-)
-EmailAddress.objects.create(user=user, email="e2e@example.com", primary=True, verified=True)
+# Eigen accounts per scenario, zodat voortgang niet tussen tests lekt.
+for name in ("e2e", "e2e-retry", "e2e-gate", "e2e-final", "e2e-error", "e2e-late", "e2e-tabs"):
+    email = f"{name}@example.com"
+    user = User.objects.create_user(username=name, email=email, password="geit-op-de-berg-42")
+    EmailAddress.objects.create(user=user, email=email, primary=True, verified=True)

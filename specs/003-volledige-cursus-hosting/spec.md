@@ -6,6 +6,10 @@
 daarna te pushen naar de repository om thuis te hosten. Gebruiker heeft QWERTY
 gekozen en heeft zelf al een reverse proxy; geen tweede proxy toevoegen.
 
+> **Aanvulling (spec 004):** de regel dat een score of tijd nooit een volgende opdracht blokkeert is voor
+> routestappen begrensd aangepast door `specs/004-begeleide-voortgang`: één verplichte herkansing na een eerste
+> lage poging, daarna een bewuste keuze van het kind. Herhaalplek, eindteksten en stoppen blijven vrij.
+
 ## User Scenarios & Testing
 
 ### User Story 1 - De volledige toetsopbouw volgen (Priority: P1)

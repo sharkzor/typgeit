@@ -6,6 +6,7 @@ urlpatterns = [
     path("", views.home, name="home"),
     path("oefening/<slug:slug>/", views.exercise_detail, name="exercise"),
     path("oefening/<slug:slug>/resultaat/", views.save_result, name="save_result"),
+    path("oefening/<slug:slug>/verder/", views.advance_step, name="advance_step"),
     path("herhalen/", views.practice_hub, name="practice"),
     path("voortgang/", views.progress, name="progress"),
     path("privacy/", views.privacy, name="privacy"),
