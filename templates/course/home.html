@@ -1,16 +1,19 @@
 {% extends "base.html" %}
 {% block title %}Oefenen · {% endblock %}
+{% block main_class %}{% if user.is_authenticated %} page-shell-compact{% endif %}{% endblock %}
 {% block main %}
+{% if not user.is_authenticated %}
 <section class="welcome" aria-labelledby="welcome-title">
   <div class="welcome-copy">
     <p class="eyebrow"><span class="status-dot" aria-hidden="true"></span> Jouw kleine type-avontuur</p>
     <h1 id="welcome-title">Grote sprongen.<br><span>Met kleine vingers.</span></h1>
     <p class="welcome-text">Hoi, ik ben de typgeit! Zullen we samen oefenen?<br>Op jouw tempo, met ruimte voor een foutje.</p>
     <div class="welcome-actions">
-      <a class="btn" href="{% url 'exercise' start_step.slug %}">{% if has_started %}Ga verder met de oefenroute{% else %}Start de oefenroute{% endif %} <span aria-hidden="true">→</span></a>
+      <a class="btn" href="{% url 'exercise' start_step.slug %}">Start de oefenroute <span aria-hidden="true">→</span></a>
       <a class="text-link" href="#oefenroute">Bekijk de route <span aria-hidden="true">↓</span></a>
+      <a class="text-link" href="{% url 'explanation' %}">Hoe werkt het?</a>
     </div>
-    <p class="welcome-note">{% if user.is_authenticated %}Jouw eigen avontuur. Zonder haast of wedstrijd.{% else %}Gewoon proberen. Je hebt geen account nodig.{% endif %}</p>
+    <p class="welcome-note">Gewoon proberen. Je hebt geen account nodig.</p>
   </div>
   <div class="mascot-scene" aria-hidden="true">
     <div class="scene-orbit"></div>
@@ -22,32 +25,38 @@
     <span class="scene-caption">Je vrolijkste type-maatje</span>
   </div>
 </section>
+{% endif %}
 
 <section id="oefenroute" class="lesson-section module-section" aria-labelledby="route-title">
+  {% if not user.is_authenticated %}
   <div class="section-heading">
     <div><p class="eyebrow">Oefenroute · {{ modules|length }} modules · {{ total_steps }} korte opdrachten</p><h2 id="route-title">Van thuisrij tot hele zinnen</h2>
-      <p class="section-intro">Zes modules met kleine oefenmomenten van elk vier opdrachten: opwarmen, iets nieuws, een mix en een toepassing. Je leert steeds een paar toetsen en herhaalt wat je al kent. Verdeel de momenten gerust over verschillende dagen. Je mag altijd stoppen of herhalen. Elke route-opdracht heeft een voorlopig oefendoel van minstens 90% goede toetsen. Bij opdrachten met nieuwe toetsen telt alleen dat: blijf je eronder, dan oefen je die opdracht één keer opnieuw en kies je daarna zelf of je verder gaat. Bij opdrachten met toetsen die je al kent komt er een rustig tempodoel bij ({{ tempo_goals }} woorden per minuut voor module 1 tot en met 6). Dat haal je samen met de 90% in dezelfde poging; opnieuw proberen kan zo vaak als je wilt en stoppen of vrij oefenen mag altijd. Deze volgorde, omvang en doelen zijn redactionele keuzes en nog niet getoetst met kinderen; de tempodoelen zijn geen leeftijdsnorm.</p></div>
+      <p class="section-intro">Zes modules met kleine oefenmomenten van vier opdrachten. Je leert steeds een paar toetsen en herhaalt wat je al kent. Je mag altijd stoppen of herhalen. <a href="{% url 'explanation' %}">Lees hoe het werkt</a>.</p></div>
   </div>
-  {% if state %}
-    <div class="module-status card" role="status">
-      {% if state.all_done %}
-        <p><strong>Oefenroute geoefend!</strong> Je hebt alle {{ state.total }} opdrachten bewaard. Dat betekent dat je hebt geoefend, niet dat je al blind kunt typen. Herhalen mag altijd.</p>
-      {% else %}
-        <p><strong>{{ state.count }} van {{ state.total }} opdrachten geoefend.</strong> {% if state.count %}{% if state.next_state == "retry" or state.next_state == "choice" %}Eerst nog even opnieuw proberen: {% else %}Volgende stap: {% endif %}<a href="{% url 'exercise' state.next.slug %}">{{ state.next.title }}</a>.{% else %}Begin bij opdracht 1 of kies zelf.{% endif %}</p>
-        {% if state.warmup %}<p class="module-warmup">Een tijdje weggeweest? Even opwarmen kan met <a href="{% url 'exercise' state.warmup.slug %}">{{ state.warmup.title }}</a>{% if state.review %} of herhaal een tekst uit <a href="{% url 'exercise' state.review.slug %}">module {{ state.review.module }}</a>{% endif %}.</p>{% endif %}
-      {% endif %}
-      {% if state.count %}
-        <p>Geoefend is niet hetzelfde als doel gehaald (minstens 90% goede toetsen en, bij bekende toetsen, ook het tempodoel; voorlopige oefendoelen). <strong>{{ state.met_count }}</strong> opdrachten met doel gehaald{% if state.needs %}, <strong>{{ state.needs|length }}</strong> nog oefenen{% endif %}.</p>
-        {% if state.needs %}
-          <details class="finger-details"><summary>Nog oefenen ({{ state.needs|length }})</summary>
-            <ul>{% for item in state.needs %}<li><a href="{% url 'exercise' item.step.slug %}">{{ item.step.title }}</a> · module {{ item.step.module }}, moment {{ item.step.moment }}</li>{% endfor %}</ul>
-          </details>
-        {% endif %}
-      {% endif %}
-    </div>
+  <p class="module-status card guest-note">Je kunt alles zonder account doen. Zonder account onthoudt de typgeit niet welke opdrachten je al deed; alleen dit tabblad onthoudt tijdelijk een open herkansing. <a href="{% url 'account_signup' %}">Maak een account</a> als je een volgende keer verder wilt waar je gebleven was.</p>
+  <p id="guest-guidance" class="guided-card" role="status" hidden></p>
   {% else %}
-    <p class="module-status card guest-note">Je kunt alles zonder account doen. Zonder account onthoudt de typgeit niet welke opdrachten je al deed; alleen dit tabblad onthoudt tijdelijk een open herkansing. <a href="{% url 'account_signup' %}">Maak een account</a> als je een volgende keer verder wilt waar je gebleven was.</p>
-    <p id="guest-guidance" class="guided-card" role="status" hidden></p>
+  <div class="route-bar">
+    <div class="route-bar-copy">
+      <h1 id="route-title">Jouw oefenroute</h1>
+      <div class="route-status" role="status">
+        {% if state.all_done %}
+          <p><strong>Oefenroute geoefend!</strong> Je hebt alle {{ state.total }} opdrachten bewaard. Dat betekent dat je hebt geoefend, niet dat je al blind kunt typen. Herhalen mag altijd.</p>
+        {% else %}
+          <p><strong>{{ state.count }} van {{ state.total }} opdrachten geoefend.</strong> {% if state.count %}{% if state.next_state == "retry" or state.next_state == "choice" %}Eerst nog even opnieuw proberen: {% else %}Volgende stap: {% endif %}{{ state.next.title }}.{% else %}Begin bij opdracht 1 of kies zelf.{% endif %}</p>
+        {% endif %}
+        {% if state.count %}<p><strong>{{ state.met_count }}</strong> doel gehaald{% if state.needs %} · <strong>{{ state.needs|length }}</strong> nog oefenen{% endif %} · <a href="{% url 'explanation' %}">Wat betekent dit?</a></p>{% endif %}
+      </div>
+    </div>
+    <a class="btn" href="{% url 'exercise' start_step.slug %}">{% if has_started %}Ga verder met de oefenroute{% else %}Start de oefenroute{% endif %} <span aria-hidden="true">→</span></a>
+  </div>
+  {% if state.needs or state.warmup and not state.all_done %}
+    <details class="finger-details"><summary>{% if state.needs %}Nog oefenen ({{ state.needs|length }}){% endif %}{% if state.needs and state.warmup and not state.all_done %} · {% endif %}{% if state.warmup and not state.all_done %}Opwarmen of herhalen{% endif %}</summary>
+      {% if state.warmup and not state.all_done %}<p class="module-warmup">Een tijdje weggeweest? Even opwarmen kan met <a href="{% url 'exercise' state.warmup.slug %}">{{ state.warmup.title }}</a>{% if state.review %} of herhaal een tekst uit <a href="{% url 'exercise' state.review.slug %}">module {{ state.review.module }}</a>{% endif %}.</p>{% endif %}
+      {% if state.needs %}<ul>{% for item in state.needs %}<li><a href="{% url 'exercise' item.step.slug %}">{{ item.step.title }}</a> · module {{ item.step.module }}, moment {{ item.step.moment }}</li>{% endfor %}</ul>{% endif %}
+    </details>
+  {% endif %}
+  <h2 class="sr-only">Modules</h2>
   {% endif %}
   <div class="module-list">
   {% for entry in modules %}

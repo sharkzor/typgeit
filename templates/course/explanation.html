@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Uitleg · {% endblock %}
+{% block main %}
+<article class="explain">
+  <header class="explain-head">
+    <p class="eyebrow">Uitleg</p>
+    <h1>Zo werkt de typgeit</h1>
+    <p class="section-intro">Kort verteld hoe de oefenroute werkt. Je hoeft dit niet te lezen om te beginnen. De stukjes met meer details zijn vooral voor ouders en begeleiders.</p>
+    <p class="explain-actions"><a class="btn" href="{% url 'home' %}#oefenroute">Naar de oefenroute <span aria-hidden="true">→</span></a></p>
+  </header>
+
+  <section class="card explain-card" aria-labelledby="uitleg-route">
+    <h2 id="uitleg-route">Hoe is de route opgebouwd?</h2>
+    <p>De route heeft {{ module_count }} modules, {{ moment_count }} oefenmomenten en {{ total_steps }} korte opdrachten. Elk moment bestaat uit vier opdrachten: opwarmen, iets nieuws, een mix en een toepassing. Je leert steeds een paar toetsen en herhaalt wat je al kent.</p>
+    <p>Je kunt het moment over meerdere dagen verdelen. Stoppen mag altijd, en herhalen ook.</p>
+    <details class="finger-details"><summary>Meer over de opbouw</summary>
+      <p>Deze volgorde, omvang en doelen zijn redactionele keuzes en nog niet formeel getoetst op geschiktheid voor kinderen. Ze zijn geen leeftijdsnorm.</p>
+    </details>
+  </section>
+
+  <section class="card explain-card" aria-labelledby="uitleg-doelen">
+    <h2 id="uitleg-doelen">Wanneer ga je verder?</h2>
+    <p>Elke opdracht heeft een voorlopig oefendoel van minstens {{ goal_percent }}% goede toetsen.</p>
+    <ul>
+      <li><strong>Opdrachten met nieuwe toetsen</strong> ({{ new_key_steps }} van de {{ total_steps }}): alleen die {{ goal_percent }}% telt. Blijf je eronder, dan oefen je de opdracht één keer opnieuw. Daarna kies je zelf of je verder gaat.</li>
+      <li><strong>Andere opdrachten</strong> ({{ tempo_steps }}): je haalt de {{ goal_percent }}% en een rustig tempo in dezelfde poging. Opnieuw proberen kan zo vaak als je wilt. Overslaan kan niet. Wat je eerder al mocht doen, blijft toegankelijk.</li>
+    </ul>
+    <p>Het tempo per module, in woorden per minuut:</p>
+    <ul class="explain-tempo">{% for module, goal in tempo_goals %}<li>Module {{ module }}: {{ goal }}</li>{% endfor %}</ul>
+    <p>Stoppen of vrij oefenen mag altijd. De doelen zijn geen test en geen oordeel.</p>
+  </section>
+
+  <section class="card explain-card" aria-labelledby="uitleg-sterren">
+    <h2 id="uitleg-sterren">Sterren en doelen zijn niet hetzelfde</h2>
+    <p>Sterren laten zien hoe nauwkeurig je een oefening typte (afgerond op hele procenten). Elke oefening begint met 1 ster voor het afronden. Daar komt een ster bij bij elke drempel die je haalt: {{ star_thresholds|join:"%, " }}% goede toetsen. Op de kaartjes zie je je beste aantal sterren. Bij vijf sterren krijg je een beker.</p>
+    <p>Een doel gehaald is iets anders: dat gaat over de {{ goal_percent }}% (en soms het tempo) en bepaalt of je verder mag. Geoefend wil dus niet zeggen dat het doel gehaald is, en het betekent ook niet dat je al blind kunt typen.</p>
+  </section>
+
+  <section class="card explain-card" aria-labelledby="uitleg-vrij">
+    <h2 id="uitleg-vrij">Pauzeren en vrij oefenen</h2>
+    <p>Pauzeer wanneer je wilt. Pauzes tellen niet mee in je oefentijd. Los van de route is er de <a href="{% url 'practice' %}">Herhaalplek</a> met {{ repeat_total }} herhaalteksten en {{ final_total }} langere teksten. Ook de losse proefoefeningen onderaan de <a href="{% url 'home' %}#oefeningen">beginpagina</a> blijven beschikbaar. Die tellen niet mee voor de route.</p>
+  </section>
+
+  <section class="card explain-card" aria-labelledby="uitleg-account">
+    <h2 id="uitleg-account">Met of zonder account</h2>
+    <ul>
+      <li><strong>Zonder account</strong> kun je alles proberen. De typgeit onthoudt dan niets op de server. Alleen dit browsertabblad onthoudt tijdelijk een open herkansing en je beste sterren. Sluit je het tabblad, dan is dat weg.</li>
+      <li><strong>Met een account</strong> (met bevestigd e-mailadres) bewaart de typgeit je voortgang, zodat je een volgende keer verder kunt waar je gebleven was.</li>
+    </ul>
+    <p>Meer hierover staat bij <a href="{% url 'privacy' %}">Privacy en gegevens</a>.</p>
+  </section>
+
+  <section class="card explain-card" aria-labelledby="uitleg-prototype">
+    <h2 id="uitleg-prototype">Dit is een prototype</h2>
+    <p>De typgeit is een prototype dat nog niet formeel is getoetst op geschiktheid voor kinderen. De oefendoelen zijn voorlopige keuzes van de maker, geen bewezen norm. Typen leer je door rustig te blijven oefenen.</p>
+  </section>
+</article>
+{% endblock %}

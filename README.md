@@ -12,6 +12,10 @@ Een Nederlandstalig typeoefenprototype met geitenthema, gericht op kinderen van 
 
 ## Wat zit erin
 
+- **Beginpagina en uitleg**: gasten zien een korte welkomstintro; wie is aangemeld krijgt direct een
+  compacte oefenroute (voortgang, "Ga verder" en de modules). De uitleg over route, doelen, sterren
+  en account staat op `/uitleg/` (menu: Uitleg).
+
 - **Oefenroute (QWERTY)** in 6 inklapbare modules; elk oefenmoment heeft 4 opdrachten
   (opwarmer, uitleg/herhaling, mix, toepassing). Nieuwe toetsen komen met telkens één klein
   oefenmoment; elke opwarmer gebruikt alleen toetsen die al geleerd zijn.

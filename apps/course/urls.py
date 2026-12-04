@@ -9,6 +9,7 @@ urlpatterns = [
     path("oefening/<slug:slug>/verder/", views.advance_step, name="advance_step"),
     path("herhalen/", views.practice_hub, name="practice"),
     path("voortgang/", views.progress, name="progress"),
+    path("uitleg/", views.explanation, name="explanation"),
     path("privacy/", views.privacy, name="privacy"),
     path("account/verwijderen/", views.delete_account, name="delete_account"),
     path("healthz", views.healthz, name="healthz"),

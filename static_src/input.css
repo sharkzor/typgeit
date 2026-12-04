@@ -132,6 +132,21 @@
   .section-intro { max-width: 46rem; margin-top: .5rem; color: #6b6379; font-size: .92rem; line-height: 1.65; }
   .module-status { margin-bottom: 1.2rem; padding: 1.1rem 1.4rem; font-size: .92rem; line-height: 1.65; }
   .module-status p + p { margin-top: .4rem; }
+  .page-shell-compact { padding-top: 1.2rem; }
+  .route-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1.5rem; margin-bottom: .8rem; }
+  .route-bar-copy { flex: 1 1 22rem; min-width: 0; }
+  .route-bar h1 { margin: 0 0 .2rem; font-size: 1.7rem; }
+  .route-status { font-size: .9rem; line-height: 1.5; color: #4f4960; }
+  .route-status p + p { margin-top: .1rem; }
+  .module-warmup { margin-bottom: .6rem; font-size: .88rem; }
+  .explain { display: grid; gap: 1rem; max-width: 52rem; margin: 0 auto; }
+  .explain-head h1 { margin: 0; }
+  .explain-actions { margin-top: 1rem; }
+  .explain-card { padding: 1.5rem 1.7rem; line-height: 1.65; }
+  .explain-card h2 { margin: 0 0 .5rem; font-size: 1.3rem; }
+  .explain-card p + p, .explain-card ul + p, .explain-card p + ul { margin-top: .6rem; }
+  .explain-card ul { margin-left: 1.2rem; list-style: disc; }
+  .explain-tempo { display: flex; flex-wrap: wrap; gap: .2rem 1.4rem; margin-left: 0 !important; list-style: none !important; }
   .moment-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; list-style: none; }
   .moment-card { --tile-bg: #f0ebfc; --tile-ink: #7460ad; display: flex; flex-direction: column; padding: 1.4rem; border-radius: 23px; border: 1px solid #e7e4ef; background: #ffffffeb; box-shadow: 0 4px 16px #35304b04; }
   .moment-number { display: inline-block; align-self: flex-start; padding: .2rem .7rem; border-radius: 999px; background: var(--tile-bg); color: var(--tile-ink); font-size: .72rem; font-weight: 700; margin-bottom: .8rem; }
@@ -396,6 +411,13 @@
   .welcome-actions .btn { width: 100%; }
   .welcome-actions .text-link { margin: auto; }
   .welcome-note { text-align: center; }
+  .page-shell-compact { padding-top: .8rem; }
+  .page-shell-compact .module-panel .section-intro { margin: .2rem 0 .6rem; }
+  .page-shell-compact .moment-card { padding: 1rem; }
+  .page-shell-compact .moment-card h3 { font-size: 1.05rem; }
+  .route-bar h1 { font-size: 1.45rem; }
+  .route-bar > .btn { width: 100%; }
+  .explain-card { padding: 1.2rem; }
   .gentle-note { align-items: flex-start; }
 }
 @media (prefers-contrast: more) {

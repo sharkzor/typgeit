@@ -199,9 +199,28 @@ def home(request):
             "start_step": next_step or STEPS[0],
             "has_started": bool(state and state["count"]),
             "can_save": _can_save(request.user),
-            "tempo_goals": ", ".join(str(v) for v in guidance.ROUTE_TEMPO_GOALS.values()),
             "total_steps": len(STEPS),
             "moment_count": MOMENT_COUNT,
+            "repeat_total": sum(len(v) for v in REPEATS_BY_MODULE.values()),
+            "final_total": len(FINAL_TEXTS),
+        },
+    )
+
+
+@require_GET
+def explanation(request):
+    return render(
+        request,
+        "course/explanation.html",
+        {
+            "module_count": len(MODULES),
+            "moment_count": MOMENT_COUNT,
+            "total_steps": len(STEPS),
+            "new_key_steps": sum(1 for step in STEPS if tempo_goal(step) is None),
+            "tempo_steps": sum(1 for step in STEPS if tempo_goal(step) is not None),
+            "goal_percent": guidance.GOAL_PERCENT,
+            "tempo_goals": guidance.ROUTE_TEMPO_GOALS.items(),
+            "star_thresholds": STAR_THRESHOLDS,
             "repeat_total": sum(len(v) for v in REPEATS_BY_MODULE.values()),
             "final_total": len(FINAL_TEXTS),
         },

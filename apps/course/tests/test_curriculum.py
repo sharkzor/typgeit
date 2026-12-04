@@ -283,6 +283,69 @@ class ProgressLogicTests(SimpleTestCase):
         self.assertEqual(route_progress(M1)["warmup"].slug, M1[20])
 
 
+class HomeAndExplanationTests(TestCase):
+    def test_signed_in_home_is_compact_for_verified_and_unverified(self):
+        for email, verified in (("v@example.com", True), ("u@example.com", False)):
+            self.client.force_login(make_user(email, verified))
+            home = self.client.get(reverse("home")).content.decode()
+            self.assertEqual(home.count("<h1"), 1)
+            self.assertIn("Jouw oefenroute", home)
+            self.assertNotIn("Grote sprongen", home)
+            self.assertNotIn("welcome-text", home)
+            self.assertNotIn("mascot-scene", home)
+            self.assertNotIn("Zes modules met kleine oefenmomenten", home)
+            self.assertIn('id="oefenroute"', home)
+            self.assertEqual(home.count('class="module-panel"'), 6)
+            self.assertIn(reverse("explanation"), home)
+            self.client.logout()
+
+    def test_guest_home_keeps_short_welcome_without_policy_text(self):
+        home = self.client.get(reverse("home")).content.decode()
+        self.assertEqual(home.count("<h1"), 1)
+        self.assertIn("Grote sprongen", home)
+        self.assertIn("mascot-scene", home)
+        self.assertIn(reverse("explanation"), home)
+        self.assertNotIn("90%", home)
+        self.assertNotIn("tempodoel", home)
+
+    def test_explanation_is_public_linked_and_uses_policy_constants(self):
+        for client in (self.client, self.client_class()):
+            response = client.get(reverse("explanation"))
+            self.assertEqual(response.status_code, 200)
+            self.assertContains(response, reverse("explanation"))
+        self.client.force_login(make_user("e@example.com"))
+        page = self.client.get(reverse("explanation"))
+        self.assertContains(page, "136 korte opdrachten")
+        self.assertContains(page, "6 modules, 34 oefenmomenten")
+        self.assertContains(page, "(20 van de 136)")
+        self.assertContains(page, "(116)")
+        self.assertContains(page, "minstens 90%")
+        for module, goal in {1: 5, 2: 8, 3: 10, 4: 12, 5: 15, 6: 20}.items():
+            self.assertContains(page, f"Module {module}: {goal}")
+        self.assertContains(page, "60%, 75%, 85%, 95%")
+        self.assertContains(page, "Zonder account")
+        self.assertContains(page, "prototype")
+        self.assertEqual(self.client.post(reverse("explanation")).status_code, 405)
+
+    def test_signed_in_home_keeps_next_step_and_needs_details(self):
+        user = make_user("n@example.com")
+        self.client.force_login(user)
+        response = self.client.get(reverse("home"))
+        self.assertContains(response, "Start de oefenroute")
+        self.assertContains(response, reverse("exercise", args=[FIRST]))
+        self.assertContains(response, "Begin bij opdracht 1")
+        post_result(
+            self.client,
+            {"active_ms": 5000, "correct": len(STEPS[0].text), "errors": 500},
+            FIRST,
+        )
+        home = self.client.get(reverse("home"))
+        self.assertContains(home, "Ga verder met de oefenroute")
+        self.assertContains(home, "Nog oefenen (1)")
+        self.assertContains(home, "Eerst nog even opnieuw proberen")
+        self.assertContains(home, 'aria-current="step"')
+
+
 class RoutePagesTests(TestCase):
     def test_guest_reaches_every_step_and_practice_text(self):
         for slug in [*ROUTE_SLUGS, *(p.slug for p in PRACTICE)]:

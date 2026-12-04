@@ -302,7 +302,7 @@ test("herhaalplek: kies tekst, lange tekst, terugkeren naar de route zonder rout
 }) => {
   await login(page);
   await page.goto("/");
-  const before = await page.locator(".module-status strong").first().textContent();
+  const before = await page.locator(".route-status strong").first().textContent();
   await page.goto("/herhalen/");
   await expect(page.getByRole("heading", { name: "Herhaalplek" })).toBeVisible();
   await page.screenshot({ path: "test-results/practice-hub.png", fullPage: true });
@@ -316,7 +316,7 @@ test("herhaalplek: kies tekst, lange tekst, terugkeren naar de route zonder rout
   await expect(page.getByRole("link", { name: /Andere herhaaltekst/ })).toBeVisible();
   await expect(page.getByRole("link", { name: "Herhaalplek" }).first()).toBeVisible();
   await page.goto("/");
-  await expect(page.locator(".module-status strong").first()).toHaveText(before);
+  await expect(page.locator(".route-status strong").first()).toHaveText(before);
   await page.goto("/herhalen/");
   await page.locator("#lange-teksten summary").click();
   await expect(page.getByText("1× geoefend")).toBeVisible();
@@ -734,4 +734,87 @@ test("gast: beste sterren blijven in dit tabblad, zonder tekst", async ({ page }
   await expect(page.locator("[data-best-slot='start-1-2']")).toContainText("Nog niet geoefend");
   const stored = await page.evaluate(() => sessionStorage.getItem("typgeit:begeleiding:v1"));
   expect(stored).not.toContain("fff");
+});
+
+async function expectModuleAboveFold(page) {
+  const viewport = page.viewportSize();
+  const summary = await page.locator(".module-panel[open] > summary").first().boundingBox();
+  const card = await page.locator(".module-panel[open] .moment-card h3").first().boundingBox();
+  expect(summary.y + summary.height).toBeLessThanOrEqual(viewport.height);
+  expect(card.y + card.height).toBeLessThanOrEqual(viewport.height);
+}
+
+for (const size of [
+  { width: 1280, height: 800 },
+  { width: 360, height: 740 },
+]) {
+  test(`ingelogd: compacte beginpagina toont modules zonder scrollen (${size.width}px)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await login(page);
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Jouw oefenroute");
+    await expect(page.getByRole("heading", { name: "Grote sprongen. Met kleine vingers." })).toHaveCount(0);
+    await expect(page.locator(".mascot-scene")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Uitleg" })).toBeVisible();
+    await page.screenshot({
+      path: `test-results/home-signed-in-${size.width}.png`,
+      animations: "disabled",
+    });
+    await expectModuleAboveFold(page);
+    await expectNoOverflow(page);
+  });
+
+  test(`gast en uitlegpagina: korte intro en geen overflow (${size.width}px)`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Uitleg" })).toBeVisible();
+    await expectNoOverflow(page);
+    await page.getByRole("link", { name: "Uitleg" }).click();
+    await expect(page).toHaveURL(/\/uitleg\/$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Zo werkt de typgeit");
+    await expect(page.getByRole("link", { name: "Uitleg" })).toHaveAttribute("aria-current", "page");
+    await expectNoOverflow(page);
+    await page.screenshot({ path: `test-results/explanation-${size.width}.png`, fullPage: true });
+    await page.getByRole("link", { name: /Naar de oefenroute/ }).click();
+    await expect(page.locator("#oefenroute")).toBeVisible();
+  });
+}
+
+test("ingelogd met opwarmtip en nog-oefenen: modulekop blijft zichtbaar zonder scrollen", async ({
+  page,
+}) => {
+  await login(page, "e2e-return@example.com");
+  await page.goto("/oefening/start-1-1/");
+  await page.locator("#exercise[data-ready='true']").waitFor();
+  await completeCurrent(page);
+  await page.goto("/oefening/start-1-2/");
+  await page.locator("#exercise[data-ready='true']").waitFor();
+  await completeCurrent(page, { sloppy: true });
+  for (const size of [
+    { width: 1280, height: 800 },
+    { width: 360, height: 740 },
+  ]) {
+    await page.setViewportSize(size);
+    await page.goto("/");
+    const details = page.locator(".route-bar ~ details.finger-details");
+    await expect(details.locator("summary")).toContainText("Nog oefenen (1)");
+    await expect(details.locator("summary")).toContainText("Opwarmen of herhalen");
+    await expect(details).not.toHaveAttribute("open", "");
+    const summary = await page.locator(".module-panel[open] > summary").first().boundingBox();
+    expect(summary.y + summary.height).toBeLessThanOrEqual(size.height);
+    await details.locator("summary").click();
+    await expect(details.getByText("Een tijdje weggeweest?")).toBeVisible();
+    await expectNoOverflow(page);
+  }
+  await expect(page.getByRole("heading", { name: "Modules", level: 2 })).toBeAttached();
+});
+
+test("ingelogd: uitleg en navigatie lopen niet over op smal scherm", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await login(page);
+  await page.goto("/uitleg/");
+  await expectNoOverflow(page);
 });

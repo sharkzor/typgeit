@@ -13,6 +13,7 @@ for name in (
     "e2e-tabs",
     "e2e-strict",
     "e2e-stars",
+    "e2e-return",
 ):
     email = f"{name}@example.com"
     user = User.objects.create_user(username=name, email=email, password="geit-op-de-berg-42")
