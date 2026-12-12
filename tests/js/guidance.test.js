@@ -173,3 +173,40 @@ test("beste sterren dalen nooit en blokkeren zoekt open strikte stap", () => {
   assert.equal(blockingEarlier(read, steps).slug, "a");
   assert.equal(blockingEarlier(read, [{ slug: "a", strict: false }]), null);
 });
+
+test("gastopslag: clear wist opslag en geheugen en meldt eerlijk als dat niet kan", () => {
+  const storage = memoryStorage();
+  const store = createGuestStore(() => storage);
+  store.write("start-1-1", withBestStars({ lows: 1, met: false, advanced: false }, 4));
+  assert.equal(store.clear(), true);
+  assert.equal(storage.getItem("typgeit:begeleiding:v1"), null);
+  assert.deepEqual(store.entries(), {});
+  assert.equal(createGuestStore(() => storage).read("start-1-1").lows, 0);
+  assert.equal(store.available, true);
+
+  const corrupt = memoryStorage();
+  const repaired = createGuestStore(() => corrupt);
+  corrupt.setItem("typgeit:begeleiding:v1", "{kapot");
+  assert.deepEqual(repaired.entries(), {});
+  assert.equal(repaired.available, false);
+  assert.equal(repaired.clear(), true);
+  assert.equal(repaired.available, true);
+
+  const blocked = createGuestStore(() => {
+    throw new Error("geblokkeerd");
+  });
+  blocked.write("start-1-1", { lows: 1, met: false, advanced: false });
+  assert.equal(blocked.clear(), false);
+  assert.equal(blocked.available, false);
+  assert.deepEqual(blocked.entries(), {});
+
+  const stuck = memoryStorage();
+  const refusing = createGuestStore(() => ({
+    ...stuck,
+    removeItem: (key) => {
+      if (!key.endsWith(":probe")) throw new Error("vast");
+    },
+  }));
+  assert.equal(refusing.clear(), false);
+  assert.equal(refusing.available, false);
+});

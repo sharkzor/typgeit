@@ -122,11 +122,13 @@ export function isForward(state) {
 export function createGuestStore(getStorage, key = GUEST_KEY) {
   const memory = {};
   let storage = null;
+  let backing = null;
   let available = true;
   try {
     storage = getStorage();
     storage.setItem(`${key}:probe`, "1");
     storage.removeItem(`${key}:probe`);
+    backing = storage;
   } catch {
     storage = null;
     available = false;
@@ -172,6 +174,21 @@ export function createGuestStore(getStorage, key = GUEST_KEY) {
     entries() {
       const all = readAll();
       return Object.fromEntries(Object.keys(all).map((slug) => [slug, clean(all[slug])]));
+    },
+    // Wist alles wat dit tabblad onthoudt, ook de reeds bekende staat in het geheugen. Geeft true
+    // alleen als de opslag echt leeg is gemaakt; zonder bruikbare opslag false (nooit stil slagen).
+    clear() {
+      for (const slug of Object.keys(memory)) delete memory[slug];
+      if (!backing) return false;
+      try {
+        backing.removeItem(key);
+      } catch {
+        fail();
+        return false;
+      }
+      storage = backing;
+      available = true;
+      return true;
     },
     write(slug, entry) {
       readAll();

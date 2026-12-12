@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Opnieuw beginnen · {% endblock %}
+{% block main %}
+<div class="field card max-w-xl reset-confirm">
+  {% if module %}
+    <h1>Module {{ module.number }} opnieuw beginnen</h1>
+    <p><strong>Module {{ module.number }} · {{ module.title }}</strong></p>
+  {% else %}
+    <h1>Alles opnieuw beginnen</h1>
+  {% endif %}
+  {% if empty %}
+    <p>Er is niets te wissen{% if module %} voor deze module{% endif %}. Je kunt gewoon verder oefenen.</p>
+    <p class="mt-4"><a class="btn btn-quiet" href="{% url 'progress' %}">Terug naar Mijn voortgang</a></p>
+  {% else %}
+    <p>Dit verdwijnt, en dat kan <strong>niet ongedaan worden gemaakt</strong>:</p>
+    <ul class="list-disc pl-6">
+      <li>{{ attempt_count }} bewaarde {% if attempt_count == 1 %}poging{% else %}pogingen{% endif %}, met je sterren, doelen en tempo's</li>
+      <li>{{ advance_count }} bewuste {% if advance_count == 1 %}keuze{% else %}keuzes{% endif %} "Toch verder, later oefenen"</li>
+    </ul>
+    <p>Dit blijft staan:</p>
+    <ul class="list-disc pl-6">
+      <li>Je account, e-mailadres en wachtwoord; je blijft aangemeld.</li>
+      {% if module %}
+        <li>De voortgang van alle andere modules{% if kept_count %} ({{ kept_count }} {% if kept_count == 1 %}poging{% else %}pogingen{% endif %}){% endif %}, de losse proefoefeningen en de lange teksten.</li>
+      {% endif %}
+    </ul>
+    {% if module %}
+      <p>Wat je in deze module wist, begint weer bij nul. Latere modules blijven zoals ze zijn en gaan niet opnieuw op slot; de route-"volgende stap" springt terug naar de eerste opdracht die nog niet is vrijgegeven.</p>
+    {% else %}
+      <p>Daarna begin je weer bij de eerste opdracht. Er blijven geen sterren, doelen of tempo's over.</p>
+    {% endif %}
+    <form method="post" action="{{ action }}" class="mt-4">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-danger">Ja, wis en begin opnieuw</button>
+      <a class="btn btn-quiet" href="{% url 'progress' %}">Nee, terug</a>
+    </form>
+  {% endif %}
+</div>
+{% endblock %}

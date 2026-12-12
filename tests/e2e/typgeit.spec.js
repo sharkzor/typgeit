@@ -818,3 +818,158 @@ test("ingelogd: uitleg en navigatie lopen niet over op smal scherm", async ({ pa
   await page.goto("/uitleg/");
   await expectNoOverflow(page);
 });
+
+async function practiceStep(page, slug, options) {
+  await page.goto(`/oefening/${slug}/`);
+  await page.locator("#exercise[data-ready='true']").waitFor();
+  await completeCurrent(page, options);
+  await expect(page.locator("#save-status")).toHaveText("Opgeslagen in je voortgang.");
+}
+
+test("account: één module opnieuw beginnen laat de rest staan; Nee en terug wissen niets", async ({
+  page,
+}) => {
+  await login(page, "e2e-reset-module@example.com");
+  await practiceStep(page, "m2-1-1");
+  await practiceStep(page, "start-1-1");
+  await page.goto("/uitleg/");
+  await expect(page.locator("#guest-clear")).toHaveCount(0);
+
+  await page.goto("/voortgang/");
+  await expect(page.getByText("2 van 136 opdrachten geoefend")).toBeVisible();
+  await expect(page.locator(".reset-options")).not.toHaveAttribute("open", "");
+  await page.locator(".reset-options summary").click();
+  await page.locator(".reset-options").getByRole("link", { name: /^Module 1 · / }).click();
+  await expect(page.getByRole("heading", { name: "Module 1 opnieuw beginnen" })).toBeVisible();
+  await expect(page.getByText("1 bewaarde poging")).toBeVisible();
+
+  await page.goBack();
+  await page.goto("/voortgang/");
+  await expect(page.getByText("2 van 136 opdrachten geoefend")).toBeVisible();
+
+  await page.locator(".reset-options summary").click();
+  await page.locator(".reset-options").getByRole("link", { name: /^Module 1 · / }).click();
+  await page.getByRole("link", { name: "Nee, terug" }).click();
+  await expect(page).toHaveURL(/\/voortgang\/$/);
+  await expect(page.getByText("2 van 136 opdrachten geoefend")).toBeVisible();
+
+  await page.locator(".reset-options summary").click();
+  await page.locator(".reset-options").getByRole("link", { name: /^Module 1 · / }).click();
+  await page.getByRole("button", { name: "Ja, wis en begin opnieuw" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByText("is gewist", { exact: false })).toBeVisible();
+  await expect(page.getByText("1 van 136 opdrachten geoefend")).toBeVisible();
+  await expect(page.getByRole("link", { name: /Ga verder met de oefenroute/ })).toHaveAttribute(
+    "href",
+    "/oefening/start-1-1/",
+  );
+  await page.goto("/voortgang/");
+  await expect(page.getByRole("link", { name: "Mijn voortgang" })).toBeVisible();
+});
+
+test("account: alles opnieuw beginnen toont een lege route en laat het account bestaan", async ({
+  page,
+}) => {
+  await login(page, "e2e-reset-total@example.com");
+  await practiceStep(page, "start-1-1");
+  await page.goto("/voortgang/");
+  await page.locator(".reset-options summary").click();
+  await page.getByRole("link", { name: /^Alles wissen/ }).click();
+  await expect(page.getByText("1 bewaarde poging")).toBeVisible();
+  await page.getByRole("button", { name: "Ja, wis en begin opnieuw" }).click();
+  await expect(page.getByText("Je voortgang is gewist", { exact: false })).toBeVisible();
+  await expect(page.getByText("0 van 136 opdrachten geoefend")).toBeVisible();
+  await expect(page.locator("[data-best-slot='start-1-1']")).not.toContainText("Beste");
+  await page.goto("/voortgang/");
+  await expect(page.getByText("Jouw avontuur begint hier.")).toBeVisible();
+  await expect(page.locator(".reset-options")).toHaveCount(0);
+  await page.goto("/privacy/");
+  await expect(page.getByText("Wissen kan niet ongedaan worden gemaakt")).toBeVisible();
+});
+
+test("gast: tabstatus wissen in twee stappen, zonder serververkeer", async ({ page }) => {
+  await page.goto("/oefening/start-1-1/");
+  await page.locator("#exercise[data-ready='true']").waitFor();
+  await completeCurrent(page);
+  await page.goto("/");
+  await expect(page.locator("[data-best-slot='start-1-1']")).toContainText("Beste: 5 van 5 sterren");
+
+  await page.goto("/uitleg/");
+  const posts = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET") posts.push(request.url());
+  });
+  await page.getByRole("button", { name: "Wis wat dit tabblad onthoudt" }).click();
+  await expect(page.getByText("Weet je het zeker?")).toBeVisible();
+  await page.getByRole("button", { name: "Nee" }).click();
+  await expect(page.locator("#guest-clear-status")).toContainText("niet gewist");
+  expect(await page.evaluate(() => sessionStorage.getItem("typgeit:begeleiding:v1"))).not.toBeNull();
+
+  await page.getByRole("button", { name: "Wis wat dit tabblad onthoudt" }).click();
+  await page.getByRole("button", { name: "Ja, wis" }).click();
+  await expect(page.locator("#guest-clear-status")).toContainText("Gewist");
+  expect(await page.evaluate(() => sessionStorage.getItem("typgeit:begeleiding:v1"))).toBeNull();
+  await page.getByRole("button", { name: "Wis wat dit tabblad onthoudt" }).click();
+  await expect(page.locator("#guest-clear-status")).toContainText("niets te wissen");
+  expect(posts).toEqual([]);
+
+  await page.goto("/");
+  await expect(page.locator("[data-best-slot='start-1-1']")).toContainText("Nog niet geoefend");
+  await expect(page.locator("[data-best-slot='start-1-1']")).not.toContainText("Beste");
+});
+
+test("gast zonder browseropslag krijgt een eerlijke melding bij tab wissen", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "sessionStorage", {
+      get() {
+        throw new Error("geblokkeerd");
+      },
+    });
+  });
+  await page.goto("/uitleg/");
+  await page.getByRole("button", { name: "Wis wat dit tabblad onthoudt" }).click();
+  await expect(page.locator("#guest-clear-status")).toContainText("niets te wissen");
+  await expect(page.locator("#guest-clear-status")).toContainText("niet beschikbaar");
+});
+
+test("opnieuw beginnen: smal scherm zonder overloop en zichtbare opties", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await login(page, "e2e-reset-look@example.com");
+  await practiceStep(page, "start-1-1");
+  await page.goto("/voortgang/");
+  await page.locator(".reset-options summary").click();
+  await expectNoOverflow(page);
+  await page.locator(".reset-options").screenshot({
+    path: "test-results/reset-options.png",
+    animations: "disabled",
+  });
+  await page.locator(".reset-options").getByRole("link", { name: /^Module 2 · / }).click();
+  await expectNoOverflow(page);
+  await page.locator(".reset-confirm").screenshot({
+    path: "test-results/reset-confirm-empty.png",
+    animations: "disabled",
+  });
+  await page.goto("/voortgang/");
+  await page.locator(".reset-options summary").click();
+  await page.locator(".reset-options").getByRole("link", { name: /^Module 1 · / }).click();
+  await expectNoOverflow(page);
+  await page.locator(".reset-confirm").screenshot({
+    path: "test-results/reset-confirm.png",
+    animations: "disabled",
+  });
+});
+
+test("gast: uitleg met open bevestiging loopt niet over op smal scherm", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/oefening/start-1-1/");
+  await page.locator("#exercise[data-ready='true']").waitFor();
+  await completeCurrent(page);
+  await page.goto("/uitleg/");
+  await page.getByRole("button", { name: "Wis wat dit tabblad onthoudt" }).click();
+  await expect(page.getByText("Weet je het zeker?")).toBeVisible();
+  await expectNoOverflow(page);
+  await page.locator("#guest-clear").screenshot({
+    path: "test-results/guest-clear.png",
+    animations: "disabled",
+  });
+});

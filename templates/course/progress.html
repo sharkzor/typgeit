@@ -44,5 +44,15 @@
     <a class="btn" href="{% url 'home' %}">Kies een oefening <span aria-hidden="true">→</span></a>
   </section>
 {% endif %}
+{% if reset_any %}
+  <details class="reset-options">
+    <summary>Opnieuw beginnen</summary>
+    <p>Wil je met een schone lei verder? Je ziet eerst precies wat verdwijnt; wissen kan niet ongedaan worden gemaakt. Je account blijft bestaan.</p>
+    <ul>
+      <li><a href="{% url 'reset_progress' %}">Alles wissen</a> · {{ total }} {% if total == 1 %}poging{% else %}pogingen{% endif %}</li>
+      {% for item in reset_modules %}<li><a href="{% url 'reset_module' item.module.number %}">Module {{ item.module.number }} · {{ item.module.title }}</a>{% if item.attempts %} · {{ item.attempts }} {% if item.attempts == 1 %}poging{% else %}pogingen{% endif %}{% endif %}</li>{% endfor %}
+    </ul>
+  </details>
+{% endif %}
 <p class="account-settings"><a href="{% url 'delete_account' %}">Account en resultaten verwijderen</a></p>
 {% endblock %}

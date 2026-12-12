@@ -14,6 +14,9 @@ for name in (
     "e2e-strict",
     "e2e-stars",
     "e2e-return",
+    "e2e-reset-module",
+    "e2e-reset-total",
+    "e2e-reset-look",
 ):
     email = f"{name}@example.com"
     user = User.objects.create_user(username=name, email=email, password="geit-op-de-berg-42")

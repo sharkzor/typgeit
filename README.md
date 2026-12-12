@@ -88,6 +88,11 @@ Een Nederlandstalig typeoefenprototype met geitenthema, gericht op kinderen van 
   opnieuw proberen en een rustig resultaat (nauwkeurigheid, oefentijd, geen diploma).
 - Account met e-mail + wachtwoord (django-allauth), verplichte e-mailverificatie, wachtwoordherstel,
   eigen voortgang, accountverwijdering inclusief resultaten.
+- Voortgang wissen en opnieuw beginnen (Mijn voortgang): alles of één module, met een aparte
+  bevestigingspagina met aantallen; het account blijft. Echt verwijderen en niet ongedaan te maken
+  (maak eerst een back-up met `deploy/backup.sh` als je zekerheid wilt). Een module is de
+  routestappen plus de herhaalteksten van die module; losse proefoefeningen en lange teksten gaan
+  alleen bij "Alles wissen" mee. Gasten kunnen op de uitlegpagina de tabstatus wissen. Geen migratie.
 - Alleen tellers worden opgeslagen (tijd, juiste/foute toetsen); nooit getypte tekst.
 - SQLite, gunicorn + WhiteNoise, niet-root container, setupscript, back-upcommando.
 

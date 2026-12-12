@@ -624,12 +624,18 @@ def progress(request):
         attempt.goal_text = _goal_text(attempt) if attempt.is_route else None
         attempt.tempo = attempt.tempo_wpm if attempt.exercise_slug in final_slugs else None
     total = Attempt.objects.filter(user=request.user).count()
+    reset_modules = [
+        {"module": module, "attempts": _reset_scope(request.user, module)[0].count()}
+        for module in MODULES
+    ]
     return render(
         request,
         "course/progress.html",
         {
             "attempts": attempts,
             "total": total,
+            "reset_modules": reset_modules,
+            "reset_any": bool(total or RouteAdvance.objects.filter(user=request.user).exists()),
             "state": _route_state(request.user),
             "modules": MODULES,
         },
@@ -639,6 +645,71 @@ def progress(request):
 @require_GET
 def privacy(request):
     return render(request, "course/privacy.html")
+
+
+def _reset_scope(user, module=None):
+    """Te wissen pogingen en vervolgkeuzes van deze gebruiker: alles, of één module.
+
+    Een module is de routestappen plus de herhaalteksten van die module. Losse proefoefeningen
+    en de lange teksten horen bij geen module en gaan alleen mee bij een totale reset."""
+    attempts = Attempt.objects.filter(user=user)
+    advances = RouteAdvance.objects.filter(user=user)
+    if module is not None:
+        step_slugs = [step.slug for step in module.steps]
+        repeat_slugs = [p.slug for p in REPEATS_BY_MODULE[module.number]]
+        attempts = attempts.filter(exercise_slug__in=step_slugs + repeat_slugs)
+        advances = advances.filter(exercise_slug__in=step_slugs)
+    return attempts, advances
+
+
+def _reset_progress(request, module_number=None):
+    module = None
+    if module_number is not None:
+        module = MODULE_BY_NUMBER.get(module_number)
+        if module is None:
+            raise Http404("Onbekende module")
+    attempts, advances = _reset_scope(request.user, module)
+    if request.method == "POST":
+        with transaction.atomic():
+            removed_attempts, _ = attempts.delete()
+            removed_advances, _ = advances.delete()
+        if removed_attempts or removed_advances:
+            what = f"Module {module.number} · {module.title}" if module else "Je voortgang"
+            messages.success(
+                request,
+                f"{what} is gewist. Je account blijft bestaan en je kunt weer opnieuw beginnen.",
+            )
+        else:
+            messages.info(request, "Er was niets te wissen.")
+        return redirect("home")
+    attempt_count, advance_count = attempts.count(), advances.count()
+    kept = Attempt.objects.filter(user=request.user).count() - attempt_count if module else 0
+    return render(
+        request,
+        "course/reset_progress.html",
+        {
+            "module": module,
+            "attempt_count": attempt_count,
+            "advance_count": advance_count,
+            "empty": not (attempt_count or advance_count),
+            "kept_count": kept,
+            "action": reverse("reset_module", args=[module.number])
+            if module
+            else reverse("reset_progress"),
+        },
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def reset_progress(request):
+    return _reset_progress(request)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def reset_module(request, module):
+    return _reset_progress(request, module)
 
 
 @login_required

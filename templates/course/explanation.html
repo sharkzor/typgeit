@@ -48,6 +48,19 @@
       <li><strong>Met een account</strong> (met bevestigd e-mailadres) bewaart de typgeit je voortgang, zodat je een volgende keer verder kunt waar je gebleven was.</li>
     </ul>
     <p>Meer hierover staat bij <a href="{% url 'privacy' %}">Privacy en gegevens</a>.</p>
+    {% if not user.is_authenticated %}
+      <div id="guest-clear" class="guest-clear" hidden>
+        <h3>Wis wat dit tabblad onthoudt</h3>
+        <p>Wil je opnieuw beginnen? Dan wissen we de beste sterren en open herkansingen die dit tabblad onthoudt. Dat gebeurt alleen in je browser, en je kunt het niet ongedaan maken.</p>
+        <button type="button" id="guest-clear-start" class="btn btn-quiet">Wis wat dit tabblad onthoudt</button>
+        <div id="guest-clear-confirm" role="group" aria-labelledby="guest-clear-question" hidden>
+          <p id="guest-clear-question" tabindex="-1"><strong>Weet je het zeker?</strong> Je beste sterren en open herkansingen in dit tabblad verdwijnen.</p>
+          <button type="button" id="guest-clear-yes" class="btn btn-danger">Ja, wis</button>
+          <button type="button" id="guest-clear-no" class="btn btn-quiet">Nee</button>
+        </div>
+        <p id="guest-clear-status" role="status" aria-live="polite"></p>
+      </div>
+    {% endif %}
   </section>
 
   <section class="card explain-card" aria-labelledby="uitleg-prototype">
@@ -56,3 +69,4 @@
   </section>
 </article>
 {% endblock %}
+{% block scripts %}{% if not user.is_authenticated %}{% load static %}<script type="module" src="{% static 'js/guest-clear.js' %}"></script>{% endif %}{% endblock %}

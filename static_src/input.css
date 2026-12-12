@@ -309,6 +309,19 @@
   .achievement-info h2 a:hover { text-decoration: underline; }
   .achievement-info p { color: #7a7086; font-size: .75rem; }
   .account-settings { margin-top: 2rem; font-size: .75rem; }
+  .reset-options { margin-top: 2rem; font-size: .8rem; color: #746a82; }
+  .reset-options summary { cursor: pointer; width: fit-content; }
+  .reset-options p { margin: .5rem 0; max-width: 40rem; }
+  .reset-options ul { display: grid; gap: .3rem; margin: .5rem 0 0; padding-left: 1rem; list-style: disc; }
+  .reset-options + .account-settings { margin-top: 1rem; }
+  .guest-clear { margin-top: 1rem; }
+  .guest-clear h3 { font-weight: 700; margin-bottom: .4rem; }
+  .guest-clear p { margin-bottom: .75rem; }
+  .reset-confirm h1 { font-size: 1.9rem; margin-bottom: .75rem; }
+  .reset-confirm p, .reset-confirm ul { margin-top: .75rem; }
+  .guest-clear [role="group"] { margin-top: .75rem; }
+  .guest-clear [role="group"] p { margin-bottom: .6rem; }
+  .guest-clear [role="status"]:empty { display: none; }
   .empty-progress { text-align: center; margin: 2rem auto; max-width: 600px; }
   .empty-progress .goat-mascot { margin: auto; }
   .empty-progress p { color: #73667e; margin-bottom: 1.3rem; }

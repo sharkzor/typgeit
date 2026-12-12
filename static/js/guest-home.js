@@ -3,6 +3,10 @@ import { createGuestStore, stateOfEntry } from "./guidance.js";
 // Zonder account staat de begeleiding en de beste sterren alleen in dit tabblad; toon die ook op
 // de overzichtspagina's (route, losse proefoefeningen en Herhaalplek).
 const store = createGuestStore(() => window.sessionStorage);
+// Een pagina uit de terugknop-cache kan sterren tonen die intussen gewist zijn: herlaad dan.
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) window.location.reload();
+});
 const labels = { met: ["goal", "doel gehaald"], advanced: ["needs", "nog oefenen"], legacy: ["practiced", "geoefend"] };
 const template = document.getElementById("best-template");
 let firstPending = null;
