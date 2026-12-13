@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Typgeit-diploma · {% endblock %}
+{% block main %}
+{% if earned %}
+<div class="diploma-tools no-print">
+  <p class="eyebrow">Gefeliciteerd!</p>
+  <h1>Je typgeit-diploma</h1>
+  <div class="diploma-form">
+    <label for="diploma-name">Typ hier je naam voor op het diploma</label>
+    <input id="diploma-name" type="text" maxlength="60" autocomplete="off" placeholder="Je naam" aria-describedby="diploma-name-note">
+    <p id="diploma-name-note" class="guided-small">Je naam blijft op dit scherm. De typgeit stuurt hem niet naar de server en bewaart hem nergens; als je de pagina sluit, is hij weg.</p>
+    <button id="diploma-print" type="button" class="btn">Print het diploma <span aria-hidden="true">🖨</span></button>
+  </div>
+</div>
+
+<section class="diploma" aria-labelledby="diploma-title">
+  <div class="diploma-frame">
+    <div class="diploma-goat" aria-hidden="true">{% include "_goat.html" with size=120 %}</div>
+    <p class="diploma-eyebrow">De typgeit geeft het</p>
+    <h2 id="diploma-title">Typgeit-diploma</h2>
+    <p class="diploma-for">voor</p>
+    <p id="diploma-line" class="diploma-name" data-empty="true"><span id="diploma-name-out" class="diploma-name-out"></span></p>
+    <p class="diploma-text">die een nieuwe tekst typte met minstens {{ norm.percent }}% goede toetsen en minstens {{ norm.wpm }} woorden per minuut, in dezelfde poging en zonder pauze.</p>
+    <dl class="diploma-facts">
+      <div><dt>Datum</dt><dd>{{ first.attempt.created_at|date:"j F Y" }}</dd></div>
+      <div><dt>Nauwkeurigheid</dt><dd>{{ first.outcome.accuracy|floatformat:1 }}%</dd></div>
+      <div><dt>Tempo</dt><dd>{{ first.outcome.wpm|floatformat:1 }} woorden per minuut</dd></div>
+    </dl>
+    <p class="diploma-small">Een beloning van de typgeit, geen officieel certificaat. Een woord is 5 tekens. De norm is een voorlopige keuze van de maker.</p>
+  </div>
+</section>
+
+<div class="diploma-tools no-print">
+  {% if best %}<p class="module-status card">Je beste resultaat tot nu toe: <strong>{{ best.outcome.accuracy|floatformat:1 }}%</strong> en <strong>{{ best.outcome.wpm|floatformat:1 }} woorden per minuut</strong> ({{ best.attempt.created_at|date:"j F Y" }}). Op het diploma staat de eerste keer dat je slaagde.</p>{% endif %}
+  <p class="mt-4"><a class="text-link" href="{% url 'home' %}">Terug naar de startpagina</a> · <a class="text-link" href="{% url 'progress' %}">Mijn voortgang</a></p>
+</div>
+{% else %}
+<article class="explain">
+  <header class="explain-head">
+    <p class="eyebrow">Typgeit-diploma</p>
+    <h1>Nog geen diploma</h1>
+  </header>
+  <section class="card explain-card" role="status">
+    <p>Het diploma is er na een geslaagde eindopdracht: minstens {{ norm.percent }}% goede toetsen en minstens {{ norm.wpm }} woorden per minuut in één poging, zonder pauze.</p>
+    {% if exam.status == "unverified" %}
+      <p>Bevestig eerst je e-mailadres, daarna wordt je voortgang bewaard.</p>
+    {% elif exam.can_start %}
+      <p>De oefenroute is af. <a class="btn" href="{% url 'exam_start' %}">Start de eindopdracht <span aria-hidden="true">→</span></a></p>
+    {% else %}
+      <p>De eindopdracht komt na de hele route. Nog <strong>{{ exam.remaining }}</strong> {% if exam.remaining == 1 %}opdracht{% else %}opdrachten{% endif %} te gaan. <a href="{% url 'home' %}#oefenroute">Naar de oefenroute</a>.</p>
+    {% endif %}
+  </section>
+</article>
+{% endif %}
+{% endblock %}
+{% block scripts %}{% if earned %}<script type="module" src="{% static 'js/diploma.js' %}"></script>{% endif %}{% endblock %}

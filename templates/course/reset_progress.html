@@ -17,11 +17,12 @@
       <li>{{ attempt_count }} bewaarde {% if attempt_count == 1 %}poging{% else %}pogingen{% endif %}, met je sterren, doelen en tempo's</li>
       <li>{{ advance_count }} bewuste {% if advance_count == 1 %}keuze{% else %}keuzes{% endif %} "Toch verder, later oefenen"</li>
     </ul>
+    {% if has_diploma %}<p>{% if module %}Je typgeit-diploma blijft staan: een modulereset wist de eindopdracht niet.{% else %}<strong>Je typgeit-diploma verdwijnt ook</strong>, samen met {{ exam_attempts }} {% if exam_attempts == 1 %}poging{% else %}pogingen{% endif %} op de eindopdracht. Je kunt het later opnieuw verdienen.{% endif %}</p>{% endif %}
     <p>Dit blijft staan:</p>
     <ul class="list-disc pl-6">
       <li>Je account, e-mailadres en wachtwoord; je blijft aangemeld.</li>
       {% if module %}
-        <li>De voortgang van alle andere modules{% if kept_count %} ({{ kept_count }} {% if kept_count == 1 %}poging{% else %}pogingen{% endif %}){% endif %}, de losse proefoefeningen en de lange teksten.</li>
+        <li>De voortgang van alle andere modules{% if kept_count %} ({{ kept_count }} {% if kept_count == 1 %}poging{% else %}pogingen{% endif %}){% endif %}, de losse proefoefeningen, de lange teksten en de eindopdracht.</li>
       {% endif %}
     </ul>
     {% if module %}

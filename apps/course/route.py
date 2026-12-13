@@ -9,7 +9,7 @@ mee voor de voortgang. Herhaalteksten kunnen met hetzelfde Attempt-model worden 
 
 from dataclasses import dataclass
 
-from . import content_repeat, content_route, guidance
+from . import content_exam, content_repeat, content_route, guidance
 from .curriculum import MODULE_TITLE as MODULE1_TITLE
 from .curriculum import MOMENTS as MODULE1_MOMENTS
 from .curriculum import SPACE, Exercise, Moment, Step
@@ -40,6 +40,13 @@ class Practice(Exercise):
     module: int = 1
     number: int = 1
     style: str = "sentence"  # drill | words | sentence
+
+
+@dataclass(frozen=True)
+class Exam(Exercise):
+    """Eindopdrachttekst: geen routestap en geen herhaaltekst."""
+
+    number: int = 1
 
 
 def _build_modules():
@@ -141,6 +148,20 @@ REPEATS_BY_MODULE = {
 FINAL_TEXTS = tuple(p for p in PRACTICE if p.kind == "final")
 _LEGACY = {exercise.slug: exercise for exercise in EXERCISES}
 
+EXAM = tuple(
+    Exam(
+        slug=f"eind-{number}",
+        title=title,
+        goal=goal,
+        explanation=expl,
+        text=text,
+        tip=tip,
+        number=number,
+    )
+    for number, (title, goal, expl, text, tip) in enumerate(content_exam.EXAM_TEXTS, start=1)
+)
+EXAM_BY_SLUG = {exam.slug: exam for exam in EXAM}
+
 
 def tempo_goal(step):
     """Verplicht moduletempo van een routestap, of None bij een opdracht met nieuwe toetsen."""
@@ -167,8 +188,13 @@ def keys_through_module(number):
 
 
 def lookup(slug):
-    """Vind een routestap, een herhaaltekst of een losse proefoefening."""
-    return STEP_BY_SLUG.get(slug) or PRACTICE_BY_SLUG.get(slug) or _LEGACY.get(slug)
+    """Vind een routestap, een herhaaltekst, een eindopdrachttekst of een losse proefoefening."""
+    return (
+        STEP_BY_SLUG.get(slug)
+        or PRACTICE_BY_SLUG.get(slug)
+        or EXAM_BY_SLUG.get(slug)
+        or _LEGACY.get(slug)
+    )
 
 
 def step_after(step):

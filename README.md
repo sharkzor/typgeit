@@ -39,6 +39,17 @@ Een Nederlandstalig typeoefenprototype met geitenthema, gericht op kinderen van 
   Inhoud:
   `apps/course/content_repeat.py`. Woordenlijst voor de inhoudscontrole: `lexicon.py`
   (handmatig gelezen, geen bewijs van semantische kwaliteit).
+- **Eindopdracht en diploma** (`/eindopdracht/`, `/diploma/`; `specs/007-eindopdracht-diploma/`): na de
+  hele route (bevestigd account) typt het kind een nieuwe tekst uit zes (250–350 tekens, alleen
+  aangeleerde tekens, nergens anders gebruikt; `content_exam.py`). De **server** beoordeelt: minstens 90%
+  goede toetsen én minstens 20 woorden per minuut (beide ongerond), hele tekst, **zonder pauze**.
+  Elke pauze (knop, Esc, wegklikken, tabwissel) maakt er een oefenpoging van; de browser meldt dat met
+  `paused` en de server bewaart alleen die boolean (`Attempt.paused`). Elke poging krijgt een andere
+  tekst dan de vorige. Het diploma is afgeleid van de **eerste** geslaagde poging (geen eigen tabel):
+  "Alles wissen" verwijdert het, een modulereset niet. De naam typ je op de diplomapagina en blijft in
+  het scherm (niet verstuurd, niet bewaard); printen gaat via de browser op één A4. Het is een
+  beloning van de typgeit, geen officieel certificaat, en de norm is een voorlopige eigen keuze. De
+  tijd wordt in de browser gemeten, dus dit is geen beveiligd examen.
 - **Voortgang**: "x van 136 geoefend" (en per module) telt unieke routestappen uit bewaarde
   resultaten van ingelogde, bevestigde gebruikers. Duplicaten, losse proefoefeningen en herhaalteksten
   vullen de teller niet. Gasten worden niet gevolgd op de server. Geoefend betekent niet beheerst

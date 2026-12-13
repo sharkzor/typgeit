@@ -437,3 +437,45 @@
   .card, .lesson-card, .moment-card, .kb-key, .typing-line, .achievement-card { border-color: #514163; }
   .ch, .eyebrow, .lesson-state, .section-label { color: #29263d; }
 }
+
+/* Eindopdracht en diploma */
+.exam-entry { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .8rem 1.2rem; margin: 1rem 0; padding: 1rem 1.3rem; border-radius: 20px; background: #f4f0fb; border: 1px solid #e0d9f3; }
+.exam-entry h2, .exam-entry h3 { margin: 0 0 .2rem; font-size: 1.15rem; }
+.exam-entry p { margin: 0; font-size: .92rem; }
+.exam-entry-actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.diploma-tools { max-width: 720px; margin: 0 auto; }
+.diploma-form { display: grid; gap: .5rem; margin: 1rem 0 1.5rem; }
+.diploma-form label { font-weight: 650; }
+.diploma-form input { width: 100%; max-width: 28rem; padding: .7rem .9rem; border: 2px solid #c9c3e0; border-radius: 12px; font: inherit; background: white; }
+.diploma-form .btn { justify-self: start; }
+.diploma { max-width: 720px; margin: 0 auto 1.5rem; }
+.diploma-frame { border: 6px double #99601a; border-radius: 18px; padding: 1.8rem 1.6rem 1.5rem; text-align: center; background: radial-gradient(ellipse at 50% 0, #fff3dc, transparent 60%), white; overflow-wrap: anywhere; }
+.diploma-goat { display: grid; place-items: center; }
+.diploma-eyebrow { margin: .2rem 0 0; font-size: .85rem; letter-spacing: .08em; text-transform: uppercase; color: #99601a; font-weight: 650; }
+.diploma-frame h2 { margin: .2rem 0 .6rem; font-size: 2.4rem; color: var(--color-moss-dark); }
+.diploma-for { margin: 0; color: #58546b; }
+.diploma-name { min-height: 3rem; margin: .3rem auto 1rem; max-width: 30rem; border-bottom: 2px dotted #99601a; font-size: 1.7rem; font-weight: 700; line-height: 1.5; }
+.diploma-text { max-width: 34rem; margin: 0 auto 1rem; }
+.diploma-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .6rem; margin: 1rem 0; }
+.diploma-facts > div { padding: .6rem; border-radius: 12px; background: #f4f0fb; }
+.diploma-facts dt { font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: #58546b; }
+.diploma-facts dd { margin: 0; font-weight: 700; }
+.diploma-small { margin: 1rem 0 0; font-size: .75rem; color: #58546b; }
+@media (max-width: 480px) {
+  .diploma-frame { padding: 1.2rem .9rem; }
+  .diploma-frame h2 { font-size: 1.9rem; }
+  .diploma-name { font-size: 1.35rem; }
+  .exam-entry-actions .btn { width: 100%; }
+}
+@media print {
+  @page { size: A4 portrait; margin: 12mm; }
+  html { background: white; font-size: 14px; }
+  body { background: white; min-height: 0; display: block; }
+  .site-header, .site-footer, .skip-link, .no-print, .alert { display: none !important; }
+  .page-shell { padding: 0; max-width: none; }
+  .diploma { max-width: none; margin: 0; break-inside: avoid; page-break-inside: avoid; }
+  .diploma-frame { border-color: #99601a; padding: 14mm 12mm; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .diploma-goat svg { width: 90px; height: 90px; }
+  .diploma-frame h2 { font-size: 2.6rem; }
+  .diploma-name[data-empty="true"] { min-height: 3.5rem; }
+}

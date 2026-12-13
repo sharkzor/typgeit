@@ -24,6 +24,8 @@ class Attempt(models.Model):
     goal_version = models.PositiveSmallIntegerField(default=0)
     # Tempo van de referentiepoging die bij het begin van deze poging gold (alleen lange teksten).
     tempo_reference_wpm = models.PositiveSmallIntegerField(null=True, blank=True)
+    # Alleen eindopdracht: er was minstens één pauze (telt dan niet voor het diploma).
+    paused = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["-created_at", "-id"]

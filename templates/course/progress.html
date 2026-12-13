@@ -25,6 +25,7 @@
     <p><a href="{% url 'home' %}#oefenroute">Naar de oefenroute</a> · <a href="{% url 'practice' %}">Herhaalplek</a></p>
   </section>
 {% endif %}
+{% if exam %}{% include "course/_exam_entry.html" with where="progress" %}{% endif %}
 {% if attempts %}
   <p class="progress-count">{{ total }} {% if total == 1 %}avontuur{% else %}avonturen{% endif %} bewaard{% if total > attempts|length %} · Dit zijn je laatste {{ attempts|length }}{% endif %}. Elke keer oefenen telt.</p>
   <ol class="achievement-list" aria-label="Mijn recente oefeningen">

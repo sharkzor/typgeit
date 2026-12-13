@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Eindopdracht · {% endblock %}
+{% block main %}
+<article class="explain exam-locked">
+  <header class="explain-head">
+    <p class="eyebrow">Eindopdracht · typgeit-diploma</p>
+    <h1>Eindopdracht</h1>
+    <p class="section-intro">Na de hele oefenroute kun je laten zien dat je nauwkeurig én vlot typt. Haal je beide normen in één poging, dan verdien je het typgeit-diploma.</p>
+  </header>
+
+  <section class="card explain-card" aria-labelledby="exam-status-title" role="status">
+    <h2 id="exam-status-title">{% if exam.status == "guest" %}Alleen met een account{% elif exam.status == "unverified" %}Bevestig eerst je e-mailadres{% else %}Nog niet beschikbaar{% endif %}</h2>
+    {% if exam.status == "guest" %}
+      <p>De eindopdracht komt pas na de hele oefenroute, en de typgeit onthoudt je voortgang alleen met een account. <a href="{% url 'account_signup' %}">Maak een account</a> of <a href="{% url 'account_login' %}">meld je aan</a>. Zonder account kun je de oefenroute gewoon doen.</p>
+    {% elif exam.status == "unverified" %}
+      <p>Bevestig je e-mailadres via de mail die je kreeg. Daarna wordt je voortgang bewaard en kun je na de hele route de eindopdracht doen.</p>
+    {% else %}
+      <p>De eindopdracht komt na de route. Nog <strong>{{ exam.remaining }}</strong> {% if exam.remaining == 1 %}opdracht{% else %}opdrachten{% endif %} te gaan, inclusief wat nog moet worden herhaald voordat je verder mag. <a href="{% url 'home' %}#oefenroute">Naar de oefenroute</a>.</p>
+      {% if exam.diploma %}<p>Je hebt al een diploma verdiend. <a href="{% url 'diploma' %}">Bekijk je diploma</a>. Opnieuw proberen kan pas weer als de route weer helemaal is doorlopen.</p>{% endif %}
+    {% endif %}
+  </section>
+
+  <section class="card explain-card" aria-labelledby="exam-norm-title">
+    <h2 id="exam-norm-title">Wat is de eindopdracht?</h2>
+    <ul>
+      <li>Een nieuwe tekst van ongeveer 250 tot 350 tekens, met alleen toetsen die je in de route hebt geleerd. Elke poging een andere tekst.</li>
+      <li>De norm: minstens <strong>{{ norm.percent }}% goede toetsen</strong> én minstens <strong>{{ norm.wpm }} woorden per minuut</strong>, in dezelfde poging.</li>
+      <li><strong>Pauzeren mag, maar een poging met een pauze telt niet voor het diploma.</strong> Het is dan gewoon oefenen.</li>
+      <li>Je mag zo vaak opnieuw proberen als je wilt en altijd stoppen. Er is geen klok in beeld.</li>
+    </ul>
+    <p class="guided-small">Het diploma is een beloning van de typgeit en geen officieel certificaat. De norm is een voorlopige keuze, geen leeftijdsnorm.</p>
+  </section>
+</article>
+{% endblock %}

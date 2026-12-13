@@ -973,3 +973,147 @@ test("gast: uitleg met open bevestiging loopt niet over op smal scherm", async (
     animations: "disabled",
   });
 });
+
+async function skewClock(page) {
+  await page.addInitScript(() => {
+    window.__skew = 0;
+    const original = performance.now.bind(performance);
+    performance.now = () => original() + window.__skew;
+  });
+}
+
+async function typeExam(page, { pauseAfter = null, skew = 0 } = {}) {
+  await page.locator("#exercise[data-ready='true']").waitFor();
+  const text = await page.locator("#exercise").getAttribute("data-text");
+  await page.getByRole("button", { name: "Start de oefening" }).click();
+  await expect(page.locator("#line")).toBeFocused();
+  await page.keyboard.type(text.slice(0, 1));
+  if (skew) await page.evaluate((extra) => (window.__skew += extra), skew);
+  if (pauseAfter) {
+    await page.keyboard.type(text.slice(1, pauseAfter));
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#paused-panel")).toBeVisible();
+    await page.getByRole("button", { name: "Verder met typen" }).click();
+    await page.keyboard.type(text.slice(pauseAfter));
+  } else {
+    await page.keyboard.type(text.slice(1));
+  }
+  await expect(page.locator("#res-exam-goals")).toBeVisible();
+  return text;
+}
+
+test("eindopdracht: halen zonder pauze geeft diploma; naam blijft in de browser; printen zonder menu", async ({
+  page,
+}) => {
+  const requests = [];
+  page.on("request", (request) => requests.push(`${request.url()} ${request.postData() || ""}`));
+  await skewClock(page);
+  await login(page, "e2e-exam-pass@example.com");
+  await page.goto("/");
+  const entry = page.locator(".exam-entry");
+  await expect(entry).toHaveAttribute("data-exam-status", "available");
+  await entry.getByRole("link", { name: /Start de eindopdracht/ }).click();
+  await expect(page).toHaveURL(/\/eindopdracht\/$/);
+  await expect(page.locator("#exam-intro")).toContainText("telt niet voor het diploma");
+  await expect(page.locator("#exam-intro")).toContainText("geen officieel certificaat");
+  const first = await page.locator("#exercise").getAttribute("data-slug");
+  await typeExam(page, { skew: 10000 });
+  await expect(page.locator("#res-exam-title")).toHaveText("Diploma-norm gehaald!");
+  await expect(page.locator("#res-exam-goals li[data-ok='true']")).toHaveCount(3);
+  await expect(page.locator("#save-status")).toHaveText("Opgeslagen in je voortgang.");
+  await expect(page.locator("#res-diploma")).toBeVisible();
+  await page.screenshot({ path: "test-results/exam-result.png", fullPage: true, animations: "disabled" });
+
+  await page.locator("#res-diploma").click();
+  await expect(page).toHaveURL(/\/diploma\/$/);
+  await expect(page.locator("#diploma-line")).toHaveAttribute("data-empty", "true");
+  await page.getByLabel("Typ hier je naam voor op het diploma").fill("Mila <b>Geit</b>");
+  await expect(page.locator("#diploma-name-out")).toHaveText("Mila <b>Geit</b>");
+  await expect(page.locator("#diploma-name-out b")).toHaveCount(0);
+  await expect(page.locator(".diploma-facts")).toContainText("%");
+  await expect(page.locator(".diploma-small")).toContainText("geen officieel certificaat");
+  await page.screenshot({ path: "test-results/diploma-screen.png", fullPage: true, animations: "disabled" });
+
+  const stored = await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage));
+  expect(stored).not.toContain("Mila");
+  expect(requests.filter((line) => line.includes("Mila"))).toEqual([]);
+
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator(".site-header")).toBeHidden();
+  await expect(page.locator(".site-footer")).toBeHidden();
+  await expect(page.locator("#diploma-name")).toBeHidden();
+  await expect(page.locator("#diploma-print")).toBeHidden();
+  await expect(page.locator(".diploma")).toBeVisible();
+  await expect(page.locator("#diploma-name-out")).toBeVisible();
+  await page.screenshot({ path: "test-results/diploma-print.png", fullPage: true, animations: "disabled" });
+  const pdf = await page.pdf({ format: "A4", printBackground: true, preferCSSPageSize: true });
+  const pages = pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) || [];
+  expect(pages.length).toBe(1);
+  await page.emulateMedia({ media: "screen" });
+
+  await page.goto("/eindopdracht/");
+  await page.locator("#exercise[data-ready='true']").waitFor();
+  expect(await page.locator("#exercise").getAttribute("data-slug")).not.toBe(first);
+  await page.goto(`/oefening/${first}/`);
+  await expect(page).toHaveURL(/\/eindopdracht\/$/);
+  await page.goto("/");
+  await expect(page.locator(".exam-entry")).toHaveAttribute("data-exam-status", "earned");
+  await expect(page.locator(".exam-entry").getByRole("link", { name: /Naar mijn diploma/ })).toBeVisible();
+  await page.goto("/voortgang/");
+  await expect(page.getByRole("list", { name: "Mijn recente oefeningen" })).toContainText("Eindopdracht ·");
+});
+
+test("eindopdracht: een pauze maakt er een oefenpoging van, ook al is alles goed", async ({
+  page,
+}) => {
+  await skewClock(page);
+  await login(page, "e2e-exam-fail@example.com");
+  await page.goto("/eindopdracht/");
+  await typeExam(page, { pauseAfter: 40, skew: 10000 });
+  await expect(page.locator("#res-exam-title")).toHaveText("Nog niet gehaald");
+  await expect(page.locator("#res-exam-text")).toContainText("telt niet voor het diploma");
+  await expect(page.locator("#res-exam-goals")).toContainText("Pauze: ja");
+  await expect(page.locator("#res-diploma")).toBeHidden();
+  await expect(page.locator("#exam-again")).toBeVisible();
+  await page.screenshot({ path: "test-results/exam-paused-result.png", fullPage: true, animations: "disabled" });
+  await page.goto("/diploma/");
+  await expect(page.getByRole("heading", { name: "Nog geen diploma" })).toBeVisible();
+  await expect(page.locator(".diploma")).toHaveCount(0);
+  await page.goto("/");
+  await expect(page.locator(".exam-entry")).toHaveAttribute("data-exam-status", "available");
+});
+
+test("eindopdracht: niet ontgrendeld voor gast en account zonder afgeronde route", async ({
+  page,
+}) => {
+  await page.goto("/eindopdracht/");
+  await expect(page.getByRole("heading", { name: "Alleen met een account" })).toBeVisible();
+  await expect(page.locator("#exercise")).toHaveCount(0);
+  await login(page, "e2e-exam-locked@example.com");
+  await page.goto("/");
+  await expect(page.locator(".exam-entry")).toContainText("Nog 136 opdrachten te gaan");
+  await expect(page.locator(".exam-entry").getByRole("link", { name: /Start de eindopdracht/ })).toHaveCount(0);
+  await page.goto("/eindopdracht/");
+  await expect(page.getByRole("heading", { name: "Nog niet beschikbaar" })).toBeVisible();
+  await page.goto("/oefening/eind-1/");
+  await expect(page.getByRole("heading", { name: "Nog niet beschikbaar" })).toBeVisible();
+  await expect(page.locator("#exercise")).toHaveCount(0);
+  await page.screenshot({ path: "test-results/exam-locked.png", fullPage: true, animations: "disabled" });
+});
+
+test("eindopdracht en diploma lopen niet over op smal scherm", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await skewClock(page);
+  await login(page, "e2e-exam-mobile@example.com");
+  await page.goto("/");
+  await expectNoOverflow(page);
+  await page.goto("/eindopdracht/");
+  await expectNoOverflow(page);
+  await typeExam(page, { skew: 10000 });
+  await expectNoOverflow(page);
+  await page.screenshot({ path: "test-results/exam-result-360.png", fullPage: true, animations: "disabled" });
+  await page.goto("/diploma/");
+  await page.getByLabel("Typ hier je naam voor op het diploma").fill("Gerardus Maximiliaan Johannes van der Geitenberg-Langenaam junior");
+  await expectNoOverflow(page);
+  await page.screenshot({ path: "test-results/diploma-360.png", fullPage: true, animations: "disabled" });
+});

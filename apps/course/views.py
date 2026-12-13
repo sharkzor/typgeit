@@ -13,6 +13,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from . import exam as exams
 from . import guidance
 from .curriculum import KEY_FINGERS, SHIFT_HELP, finger_help
 from .exercises import EXERCISES, next_exercise
@@ -21,6 +22,7 @@ from .keyboard import key_map, keyboard_for
 from .models import Attempt, RouteAdvance
 from .ratings import STAR_THRESHOLDS, accuracy_percent, stars_for_accuracy
 from .route import (
+    EXAM,
     FINAL_TEXTS,
     MODULE_BY_NUMBER,
     MODULES,
@@ -31,6 +33,7 @@ from .route import (
     ROUTE_INDEX,
     STEP_BY_SLUG,
     STEPS,
+    Exam,
     Practice,
     Step,
     keys_through_module,
@@ -203,6 +206,7 @@ def home(request):
             "moment_count": MOMENT_COUNT,
             "repeat_total": sum(len(v) for v in REPEATS_BY_MODULE.values()),
             "final_total": len(FINAL_TEXTS),
+            "exam": _exam_status(request.user) if request.user.is_authenticated else None,
         },
     )
 
@@ -213,6 +217,8 @@ def explanation(request):
         request,
         "course/explanation.html",
         {
+            "norm": _exam_norm(),
+            "exam_count": len(EXAM),
             "module_count": len(MODULES),
             "moment_count": MOMENT_COUNT,
             "total_steps": len(STEPS),
@@ -273,11 +279,73 @@ def _other_repeat(practice):
     return pool[0] if pool else None
 
 
+def _exam_status(user):
+    """Stand van de eindopdracht voor deze gebruiker: ingang, vergrendeling en diploma."""
+    info = {
+        "status": "guest",
+        "can_start": False,
+        "remaining": len(STEPS),
+        "diploma": None,
+        "diploma_url": reverse("diploma"),
+        "norm": _exam_norm(),
+    }
+    if not user.is_authenticated:
+        return info
+    info["diploma"] = exams.diploma(user)
+    if not _can_save(user):
+        info["status"] = "unverified"
+        return info
+    state = _route_state(user)
+    passed = sum(1 for value in state["states"].values() if value not in guidance.GATING_STATES)
+    info["remaining"] = state["total"] - passed
+    info["can_start"] = state["all_done"]
+    if info["diploma"]:
+        info["status"] = "earned"
+    else:
+        info["status"] = "available" if state["all_done"] else "locked"
+    return info
+
+
+def _render_exam_locked(request, info):
+    return render(request, "course/exam_locked.html", {"exam": info, "norm": _exam_norm()})
+
+
+def _exam_norm():
+    return {"percent": guidance.GOAL_PERCENT, "wpm": guidance.EXAM_TEMPO_GOAL}
+
+
+@require_GET
+def exam_start(request):
+    info = _exam_status(request.user)
+    if not info["can_start"]:
+        return _render_exam_locked(request, info)
+    return exercise_detail(request, exams.next_exam(request.user).slug)
+
+
+@login_required
+@require_GET
+def diploma(request):
+    earned = exams.diploma(request.user)
+    context = {"exam": _exam_status(request.user), "norm": _exam_norm(), "earned": earned}
+    if earned:
+        first, best = earned["first"], earned["best"]
+        context["first"] = first
+        context["best"] = best if best["attempt"].pk != first["attempt"].pk else None
+    return render(request, "course/diploma.html", context)
+
+
 @require_GET
 def exercise_detail(request, slug):
     exercise = lookup(slug)
     if exercise is None:
         raise Http404("Onbekende oefening")
+    if isinstance(exercise, Exam):
+        info = _exam_status(request.user)
+        if not info["can_start"]:
+            return _render_exam_locked(request, info)
+        last = exams.exam_attempts(request.user).last()
+        if last is not None and last.exercise_slug == slug:
+            return redirect("exam_start")
     context = {
         "exercise": exercise,
         "next_exercise": next_exercise(slug),
@@ -285,18 +353,33 @@ def exercise_detail(request, slug):
         "star_thresholds": STAR_THRESHOLDS,
         "step": None,
         "practice": None,
+        "exam": None,
     }
     config = {
         **guidance.public_rules(),
         "guided": False,
         "tempo": False,
+        "exam": False,
         "tempoReference": None,
         "tempoGoal": None,
         "initial": None,
         "advanceUrl": None,
         "continueUrl": None,
     }
-    if isinstance(exercise, Step):
+    if isinstance(exercise, Exam):
+        context.update(
+            exam=exercise,
+            next_exercise=None,
+            norm=_exam_norm(),
+            **_finger_context(exercise, keys_through_module(6), []),
+        )
+        config.update(
+            exam=True,
+            examTempo=guidance.EXAM_TEMPO_GOAL,
+            diplomaUrl=reverse("diploma"),
+            examUrl=reverse("exam_start"),
+        )
+    elif isinstance(exercise, Step):
         blocking = _blocking_step(request.user, exercise)
         if blocking is not None:
             messages.info(
@@ -416,10 +499,16 @@ def _parse_result(request, exercise):
         data = json.loads(request.body)
     except (ValueError, UnicodeDecodeError) as exc:
         raise ValueError("Ongeldige JSON") from exc
-    required = {"active_ms", "correct", "errors", "attempt_id"}
-    if not isinstance(data, dict) or not required <= set(data) <= required | {"reference_id"}:
+    is_exam = isinstance(exercise, Exam)
+    required = {"active_ms", "correct", "errors", "attempt_id"} | ({"paused"} if is_exam else set())
+    allowed = required if is_exam else required | {"reference_id"}
+    if not isinstance(data, dict) or not required <= set(data) <= allowed:
         raise ValueError("Onverwachte velden. Vernieuw de pagina en probeer opnieuw.")
     values = {}
+    if is_exam:
+        if not isinstance(data["paused"], bool):
+            raise ValueError("paused moet waar of onwaar zijn")
+        values["paused"] = data["paused"]
     for key in ("active_ms", "correct", "errors"):
         value = data[key]
         if isinstance(value, bool) or not isinstance(value, int):
@@ -481,6 +570,17 @@ def _goal_payload(attempt, exercise):
     )
 
 
+def _exam_payload(user, attempt):
+    outcome = exams.outcome_of(attempt)
+    earned = exams.diploma(user)
+    return {
+        **outcome,
+        "diploma_earned": earned is not None,
+        "diploma_url": reverse("diploma"),
+        "first_pass": earned is not None and earned["first"]["attempt"].pk == attempt.pk,
+    }
+
+
 def _result_payload(user, attempt, exercise, duplicate):
     tempo = None
     next_reference = None
@@ -502,6 +602,7 @@ def _result_payload(user, attempt, exercise, duplicate):
         "guidance": _guidance_payload(user, exercise),
         "tempo": tempo,
         "tempo_reference": next_reference,
+        "exam": _exam_payload(user, attempt) if isinstance(exercise, Exam) else None,
     }
 
 
@@ -522,8 +623,16 @@ def save_result(request, slug):
     attempt = Attempt.objects.filter(user=request.user, attempt_id=values["attempt_id"]).first()
     duplicate = attempt is not None
     if attempt is None:
+        if isinstance(exercise, Exam) and not _exam_status(request.user)["can_start"]:
+            return JsonResponse(
+                {
+                    "saved": False,
+                    "error": "De eindopdracht is er pas na de hele oefenroute.",
+                },
+                status=403,
+            )
         try:
-            reference_wpm = _reference_wpm(request.user, exercise, values["reference_id"])
+            reference_wpm = _reference_wpm(request.user, exercise, values.get("reference_id"))
         except ValueError as exc:
             return JsonResponse({"saved": False, "error": str(exc)}, status=400)
         try:
@@ -538,14 +647,20 @@ def save_result(request, slug):
                     attempt_id=values["attempt_id"],
                     goal_version=guidance.GOAL_VERSION,
                     tempo_reference_wpm=reference_wpm,
+                    paused=values.get("paused", False),
                 )
         except IntegrityError:
             attempt = Attempt.objects.get(user=request.user, attempt_id=values["attempt_id"])
             duplicate = True
     if duplicate and (
         attempt.exercise_slug != exercise.slug
-        or (attempt.active_ms, attempt.correct_keystrokes, attempt.error_keystrokes)
-        != (values["active_ms"], values["correct"], values["errors"])
+        or (attempt.active_ms, attempt.correct_keystrokes, attempt.error_keystrokes, attempt.paused)
+        != (
+            values["active_ms"],
+            values["correct"],
+            values["errors"],
+            values.get("paused", False),
+        )
     ):
         return JsonResponse(
             {"saved": False, "error": "Dit poging-id hoort bij een andere poging."}, status=409
@@ -618,6 +733,7 @@ def progress(request):
         }
     )
     final_slugs = {p.slug for p in FINAL_TEXTS}
+    titles.update({e.slug: f"Eindopdracht · {e.title}" for e in EXAM})
     for attempt in attempts:
         attempt.title = titles.get(attempt.exercise_slug, attempt.exercise_slug)
         attempt.is_route = attempt.exercise_slug in ROUTE_INDEX
@@ -637,6 +753,7 @@ def progress(request):
             "reset_modules": reset_modules,
             "reset_any": bool(total or RouteAdvance.objects.filter(user=request.user).exists()),
             "state": _route_state(request.user),
+            "exam": _exam_status(request.user),
             "modules": MODULES,
         },
     )
@@ -650,8 +767,9 @@ def privacy(request):
 def _reset_scope(user, module=None):
     """Te wissen pogingen en vervolgkeuzes van deze gebruiker: alles, of één module.
 
-    Een module is de routestappen plus de herhaalteksten van die module. Losse proefoefeningen
-    en de lange teksten horen bij geen module en gaan alleen mee bij een totale reset."""
+    Een module is de routestappen plus de herhaalteksten van die module. Losse proefoefeningen,
+    de lange teksten en de eindopdracht horen bij geen module; die gaan alleen mee bij een
+    totale reset."""
     attempts = Attempt.objects.filter(user=user)
     advances = RouteAdvance.objects.filter(user=user)
     if module is not None:
@@ -693,6 +811,8 @@ def _reset_progress(request, module_number=None):
             "advance_count": advance_count,
             "empty": not (attempt_count or advance_count),
             "kept_count": kept,
+            "has_diploma": exams.diploma(request.user) is not None,
+            "exam_attempts": exams.exam_attempts(request.user).count(),
             "action": reverse("reset_module", args=[module.number])
             if module
             else reverse("reset_progress"),

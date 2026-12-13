@@ -16,6 +16,9 @@ GOAL_VERSION = 2
 # routeopdrachten zonder nieuwe toetsen.
 ROUTE_TEMPO_GOALS = {1: 5, 2: 8, 3: 10, 4: 12, 5: 15, 6: 20}
 
+# Eindopdracht: gelijk aan het tempo van module 6. Eigen keuze, geen officiële norm.
+EXAM_TEMPO_GOAL = 20
+
 TEMPO_MIN_ACCURACY = 90
 TEMPO_MIN_CHARS = 150
 TEMPO_MIN_MS = 20_000
@@ -129,6 +132,25 @@ def step_state(rows, advanced=False, tempo_goal=None):
 def standard_wpm(length, active_ms):
     """Gestandaardiseerde woorden per minuut (5 tekens = 1 woord), op hele getallen afgerond."""
     return (2 * length * 12_000 + active_ms) // (2 * active_ms)
+
+
+def tenths_down(numerator, denominator):
+    """Gehele tienden naar beneden, zodat 19,9 nooit als 20 wordt getoond."""
+    return (numerator * 10) // denominator
+
+
+def exam_outcome(correct, errors, length, active_ms, paused):
+    """Server-beoordeling van één eindopdrachtpoging; een pauze telt nooit voor het diploma."""
+    accuracy_ok = goal_met(correct, errors)
+    speed_ok = tempo_met(correct, active_ms, EXAM_TEMPO_GOAL)
+    return {
+        "accuracy_met": accuracy_ok,
+        "speed_met": speed_ok,
+        "paused": paused,
+        "passed": accuracy_ok and speed_ok and not paused and correct == length,
+        "accuracy": tenths_down(100 * correct, correct + errors) / 10 if correct + errors else 0.0,
+        "wpm": tenths_down(correct * 12_000, active_ms) / 10 if active_ms else 0.0,
+    }
 
 
 def tempo_reason(correct, errors, length, active_ms):

@@ -86,6 +86,7 @@
     </details>
   {% endfor %}
   </div>
+  {% if exam %}{% include "course/_exam_entry.html" with where="home" %}{% endif %}
   <div class="roadmap card practice-teaser">
     <h3>Herhaalplek</h3>
     <p>Los van de route: {{ repeat_total }} herhaalteksten (drie per module) en {{ final_total }} langere teksten om zo vaak te typen als je wilt, ook als je de route af hebt. Ze tellen niet mee voor de route. <a href="{% url 'practice' %}">Naar de Herhaalplek</a>.</p>

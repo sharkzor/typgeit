@@ -27,6 +27,9 @@ if (root) {
   const guided = config.guided;
   const tempoGoal = guided && typeof config.tempoGoal === "number" ? config.tempoGoal : null;
   const strict = tempoGoal !== null;
+  const isExam = config.exam === true;
+  // Elke pauze (knop, Esc, blur, tabwissel) in deze poging; alleen de eindopdracht stuurt dit mee.
+  let pausedInAttempt = false;
   // Gasten onthouden in dit tabblad ook hun beste sterren van losse en vrije oefeningen.
   const store = !canSave ? createGuestStore(() => window.sessionStorage) : null;
 
@@ -372,6 +375,69 @@ if (root) {
   function renderOutcome(attempt) {
     renderGuidance(attempt);
     renderTempo(attempt);
+    renderExam(attempt);
+  }
+
+  function examText(exam) {
+    if (exam.passed) {
+      return exam.first_pass
+        ? "Gehaald! Je haalde de nauwkeurigheid én het tempo in één poging, zonder pauze. Je hebt het typgeit-diploma verdiend."
+        : "Gehaald! Je haalde weer allebei de normen, zonder pauze. Je diploma had je al.";
+    }
+    if (exam.paused) {
+      return "Je pauzeerde tijdens deze poging. Dat mag, maar zo’n poging telt niet voor het diploma. Het was dus oefenen. Een nieuwe poging kan altijd, met een andere tekst.";
+    }
+    if (exam.accuracy_met) {
+      return "Mooi nauwkeurig! Het tempo is nog niet genoeg voor het diploma. Probeer het gerust nog eens, met een andere tekst.";
+    }
+    if (exam.speed_met) {
+      return "Lekker vlot! Maar je nauwkeurigheid bleef onder de norm. Zoek rustig de juiste toets; nauwkeurig typen gaat voor.";
+    }
+    return "Nog niet gehaald, en dat is niet erg. Oefenen helpt. Probeer het later opnieuw, met een andere tekst.";
+  }
+
+  function renderExam(attempt) {
+    if (!isExam) return;
+    const mode = outcomeMode(attempt);
+    const panel = $("res-exam");
+    const goals = $("res-exam-goals");
+    const link = $("res-diploma");
+    const again = $("exam-again");
+    panel.hidden = false;
+    if (mode !== "saved") {
+      $("res-exam-title").textContent = mode === "failed" ? "Opslaan nodig" : "Resultaat opslaan…";
+      $("res-exam-text").textContent =
+        mode === "failed"
+          ? "De uitslag verschijnt zodra het opslaan gelukt is. Probeer opnieuw op te slaan."
+          : "We kijken eerst of het opslaan lukt. De server bepaalt of de poging telt.";
+      goals.hidden = true;
+      link.hidden = true;
+      again.hidden = true;
+      return;
+    }
+    const exam = attempt.server.exam;
+    $("res-exam-title").textContent = exam.passed ? "Diploma-norm gehaald!" : "Nog niet gehaald";
+    $("res-exam-text").textContent = examText(exam);
+    const items = [
+      [`Nauwkeurigheid: ${formatDecimal(exam.accuracy)}% goede toetsen (norm ${goal}%)`, exam.accuracy_met],
+      [`Tempo: ${formatDecimal(exam.wpm)} woorden per minuut (norm ${config.examTempo})`, exam.speed_met],
+      [exam.paused ? "Pauze: ja, deze poging telt niet voor het diploma" : "Pauze: nee", !exam.paused],
+    ];
+    goals.replaceChildren(
+      ...items.map(([text, ok]) => {
+        const item = document.createElement("li");
+        item.dataset.ok = String(ok);
+        item.textContent = ok ? `${text} ✓` : text;
+        return item;
+      }),
+    );
+    goals.hidden = false;
+    link.hidden = !exam.diploma_earned;
+    again.hidden = false;
+  }
+
+  function formatDecimal(value) {
+    return value.toFixed(1).replace(".", ",");
   }
 
   function buildLine() {
@@ -450,6 +516,10 @@ if (root) {
       if (guidance.state === "retry" || guidance.state === "choice") setFingerHelp(true);
     }
     if (config.tempo) $("res-tempo").hidden = true;
+    if (isExam) {
+      pausedInAttempt = false;
+      $("res-exam").hidden = true;
+    }
     paintCurrent(null);
     line.focus();
     announce("Oefening gestart. Typ de gemarkeerde letter.");
@@ -457,6 +527,7 @@ if (root) {
 
   function pause(reason) {
     if (!engine || !engine.pause()) return;
+    pausedInAttempt = true;
     pausedPanel.hidden = false;
     line.setAttribute("aria-disabled", "true");
     pauseButton.textContent = "Verder";
@@ -583,6 +654,7 @@ if (root) {
         errors: s.errors,
         attempt_id: newAttemptId(),
         ...(config.tempo ? { reference_id: attemptRef ? attemptRef.id : null } : {}),
+        ...(isExam ? { paused: pausedInAttempt } : {}),
       },
       measure,
       accuracy: s.accuracy,

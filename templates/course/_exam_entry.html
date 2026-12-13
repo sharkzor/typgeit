@@ -1,0 +1,19 @@
+<section class="exam-entry" aria-labelledby="exam-entry-title-{{ where }}" data-exam-status="{{ exam.status }}">
+  <div>
+    <h2 id="exam-entry-title-{{ where }}">Eindopdracht · typgeit-diploma</h2>
+    {% if exam.status == "earned" %}
+      <p><strong>Diploma verdiend!</strong>{% if not exam.can_start %} Opnieuw doen kan pas weer als de route helemaal is doorlopen.{% else %} Je mag de eindopdracht opnieuw doen als je wilt.{% endif %}</p>
+    {% elif exam.status == "available" %}
+      <p>De oefenroute is af. Typ een nieuwe tekst met minstens {{ exam.norm.percent }}% goede toetsen en {{ exam.norm.wpm }} woorden per minuut, zonder pauze.</p>
+    {% elif exam.status == "unverified" %}
+      <p>Bevestig eerst je e-mailadres. Na de hele route kun je de eindopdracht doen.</p>
+    {% else %}
+      <p>Na de route. Nog {{ exam.remaining }} {% if exam.remaining == 1 %}opdracht{% else %}opdrachten{% endif %} te gaan.</p>
+    {% endif %}
+  </div>
+  <div class="exam-entry-actions">
+    {% if exam.status == "earned" %}<a class="btn" href="{% url 'diploma' %}">Naar mijn diploma <span aria-hidden="true">→</span></a>{% endif %}
+    {% if exam.can_start %}<a class="btn{% if exam.status == 'earned' %} btn-quiet{% endif %}" href="{% url 'exam_start' %}">{% if exam.status == "earned" %}Opnieuw doen{% else %}Start de eindopdracht{% endif %} <span aria-hidden="true">→</span></a>{% endif %}
+    <a class="text-link" href="{% url 'explanation' %}#uitleg-eindopdracht">Hoe werkt het?</a>
+  </div>
+</section>
